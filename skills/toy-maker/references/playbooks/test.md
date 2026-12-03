@@ -20,6 +20,7 @@
 - 粉丝向测试（某偶像/某角色属性）要尊重本人和版权方，避免引战。
 
 ## 推荐 SDK
+`sharePicture`（结果卡直接分享成图片）、
 `getUserProfile`（结果卡上写昵称，拒绝就用「旅行者」之类默认称呼）、`saveImageToAlbum` / `getQrCode` / `share`、
 可选 `setCloudStorage` 记住上次结果、`getAuthorRelation` 关注后解锁「隐藏类型」或「详细解读」（主结果必须免关注可见）。
 

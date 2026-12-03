@@ -17,6 +17,11 @@
 11. 玩家输入（昵称、留言）
 12. 摄像头 / 麦克风
 13. 站内跳转
+14. 充电解锁付费内容（需白名单）
+15. 分享图片本身：sharePicture
+16. 按时间取作者全部视频
+17. 粉丝 × UP 年度回忆：getAnnualReport
+18. 联动视频播放器、页面关闭通知
 
 ---
 
@@ -148,8 +153,9 @@ vids.items?.forEach((it) => it.status === 'ok' && renderVideo(it.data))
 
 - 只能查**当前 Toy 作者**参与创作的视频，别人的视频返回 `author_mismatch`。
 - 点击视频卡片用 `navigate({ type: 'video', id: bvid })`，必须在 click 里调用。
+- 不知道 bvid、想列出作者某段时间的全部视频，用 `getAuthorVideoRange`（§16）。
 
-## 9. 结果分享：share、二维码、保存图片
+## 9. 结果分享：share、sharePicture、二维码、保存图片
 
 ```ts
 resultShareBtn.onclick = async () => {
@@ -173,6 +179,7 @@ saveBtn.onclick = async () => {
 }
 ```
 
+- `share` 分享的是**链接**（图片只当卡片配图）；想让朋友收到的就是这张结果图，用 `sharePicture`（§15）。
 - 结果卡上放 `getQrCode()` 的二维码，把 Toy 入口带进截图传播（FAQ 认可的做法）。二维码 base64 可以直接画进 Canvas 或作为 `base64Data` 保存。
 - `base64Data` 上限 5MB（按字符串长度算），建议 ≤2MB；更大用 `url`。
 - 画进 Canvas 的跨域图片（榜单头像等）会污染画布导致 `toDataURL` 失败，海报里避免直接画外域图，或使用允许 CORS 的资源。
@@ -201,7 +208,8 @@ playBtn.onclick = async () => {
 
 - 手机上「横屏 + 非沉浸」不支持，横屏一律同时开沉浸。
 - 退出游戏回菜单时可以 `requestContainerMode({ orientation: 'portrait', immersive: false })`。
-- 沉浸模式下评论栏隐藏，顶部有胶囊按钮（位置由 safeArea 体现）。
+- 沉浸模式下评论栏隐藏，顶部有胶囊按钮，**已经算进 `safeArea.top`**：按 top 留白即可，不用再单独避右上角。
+- 安全区直接用 SDK 的 `safeArea`（CSS px），不要用 `window.innerHeight` 或 CSS `env(safe-area-inset-*)` 自己估；非沉浸态通常为 0。
 - Web 端无容器能力，`watchContainer` 会用 window resize 兜底。
 
 ## 11. 玩家输入（昵称、留言）
@@ -253,6 +261,113 @@ btn.onclick = () => toy().navigate({ type: 'space', id: AUTHOR_MID })   // 作�
 btn2.onclick = () => toy().navigate({ type: 'video', id: 'BV1xxxx' })
 ```
 
-- `type`：video | space | search | opus | tribee | toy。必须在用户手势里调用。
+- `type`：video | space | search | opus | tribee | toy | topic（话题，id 为 topic_id）。必须在用户手势里调用。
 - 不要用 `<a href="https://...">` 或 `window.open` 跳站外；B站站内域名也优先用 `navigate`。
 - 页内跳转用相对路径（`./page2.html`）或 hash 路由。
+
+## 14. 充电解锁付费内容（需白名单）
+
+官方付费能力：玩家对作者的**包月充电档位**达到门槛就解锁内容。**需平台侧白名单开通**，没开通时 `getChargeUnlock` 返回 `unsupported`；预览态不可用。
+
+```ts
+const PRICE = 1200  // 单位是「分」：12 元传 1200。只有 ≥12 元档能解锁内容，6 元档（600）不支持
+
+async function refreshPaid() {
+  const r = await toy().getChargeUnlock({ minPrice: PRICE })
+  if (r.status === 'ok' && r.data.unlocked) return showPaidContent()
+  if (r.status === 'ok') return showPaywall()        // 查到了，档位不够
+  showRetry()                                          // unavailable / unauthorized / denied：没查成，按未解锁处理
+}
+
+await refreshPaid()                                    // 首次展示付费内容前查一次（也作为下面回调的比较基线）
+const off = toy().onChargeUnlockChange((r) => {       // 从收银台回来时 SDK 自动重查，结果变了才回调
+  if (r.status === 'ok' && r.data.unlocked) showPaidContent()   // 原地换 UI，不要 location.reload()
+})
+
+chargeBtn.onclick = () => toy().openChargePanel({ minPrice: PRICE })   // 必须在点击里调用；完成 ≠ 已付款
+```
+
+- **免费内容必须完整可用**：付费只能是额外章节、皮肤、图鉴等；平台规则仍要求至少一份免交互可见的内容。
+- 不要轮询鉴权：首次展示前查一次、页面重新可见时由 `onChargeUnlockChange` 处理，接口有配额。
+- 前端判断能被绕过：真正有价值的付费内容，放在自建后端按身份校验后再下发（自建后端需先开通权限）。
+- 发布时可以加 `--app-only`（CLI v0.8+），让端外浏览器只显示「请在 App 内打开」——只是降低绕过风险，不是鉴权。
+- 和 §7 的 `getAuthorRelation().isCharging` 区别：那只是「是否在充电」，不分档位、也没有收银台；做付费解锁用本节。
+
+## 15. 分享图片本身：sharePicture
+
+```ts
+shareImgBtn.onclick = async () => {
+  const base64Data = posterCanvas.toDataURL('image/jpeg', 0.9)     // ≤2M，超出端侧拒绝；大图改用 url
+  if (await supports('sharePicture')) return toy().sharePicture({ base64Data })
+  downloadOrShowQr(base64Data)                                      // Web 端不支持：下载 / 二维码兜底
+}
+```
+
+- 字段和 `saveImageToAlbum` 一样，同一份图片数据可以「存相册」「分享图片」两用。
+- 适合成绩海报、表情包、结果卡；想分享 Toy 页面链接仍用 `share`。
+
+## 16. 按时间取作者全部视频
+
+```ts
+const end = Math.floor(Date.now() / 1000)          // 固定 end，翻页期间沿用
+const seen = new Map<string, ToySDK.AuthorRangeVideo>()
+let start: number | undefined
+try {
+  for (;;) {
+    const { items, hasMore } = await toy().getAuthorVideoRange(start ? { start, end } : { end })
+    items.forEach((v) => seen.set(v.bvid, v))       // 衔接处会重复一条，按 bvid 去重
+    if (!hasMore || items.length === 0) break
+    start = items[items.length - 1].publishTime
+  }
+} catch (e) { showEmptyState() }                     // 失败会 reject（invalid_param / http_error）
+```
+
+- unix 秒、闭区间，`end - start` ≤ 366 天，不传即最近一年；每批最多 50 条，按发布时间正序。
+- 直接返回 `{ items, hasMore }`，**没有 `status`**；时间段内没视频时 `items` 为空，要准备空状态。
+- 每项是精简信息（标题、封面、时长、播放等），要简介、分区再用 `getAuthorVideos` 按 bvid 查。
+- 适合「作者作品墙」「年度回顾」「按时间线的攻略目录」。
+
+## 17. 粉丝 × UP 年度回忆：getAnnualReport
+
+读当前观众与「年度挚爱 UP 主」（一般是本 Toy 作者）之间的年度数据：第一次看 TA、观看时长与排名、N 刷视频、考古旧作、三连次数、见证时刻……
+
+```ts
+startBtn.onclick = async () => {                    // 首次调用平台会弹《年度礼物授权协议》
+  try {
+    const r = await toy().getAnnualReport({ edition: '2026' })   // 四位年份字符串，不是数字
+    renderReport(r)                                  // 字段是 snake_case；值为 null 的项按缺省展示
+  } catch (e: any) {
+    if (e.type === 'user_denied') return             // 平台会直接关闭 Toy，不用处理
+    if (e.type === 'age_restricted') return showGenericPage()    // 已实名且未满 14 周岁，平台不提供
+    if (e.type === 'not_logged_in') return askLogin()
+    showFallback()                                   // unsupported / http_error：不等于「没有年报」
+  }
+}
+```
+
+- 数据只存在于「用户 - 年度挚爱 UP」之间：大量观众打开时**没有你的数据**，兜底体验要和正式体验一样用心。
+- 2026 年报预计 12 月下旬正式上线，之前返回示例假数据，只能用来调试，不要据此对外宣传数字。
+- **2027-03-31 下线**，之后调用 reject：提前准备「本期年报已结束」的兜底页，别让页面空白。
+- 同意授权后，本 Toy 的 `getUserProfile` 不再弹资料确认框；各条目可能部分为空。
+- 这是季节性爆点：年底前后上线、配一条横屏回顾视频，适合「互动玩法」分类（未成年人也能进入，只是未满 14 周岁的实名用户拿不到数据）。
+
+## 18. 联动视频播放器、页面关闭通知
+
+```ts
+// 宿主视频播放器（仅 App 内）：读进度、控制播放
+let latest: ToySDK.ToyPlayerState | null = null
+const offPlayer = toy().onPlayerChange((s) => {      // 起播/暂停/seek/变速/完播时推送，另有 10 秒心跳
+  latest = s
+  if (s.changedFields.includes('playing')) updatePlayButton(s.playing)
+})
+const nowMs = () => latest ? latest.position + (Date.now() - latest.timestamp) * latest.rate : 0  // 自己插值
+
+jumpBtn.onclick = () => toy().setPlayerState({ position: 30000, playing: true })   // 多项一次传齐
+
+// 页面关闭（仅 App 内）：不保证送达，只做尽力而为的收尾
+const offClose = toy().onPageClose(() => flushPendingLog())
+```
+
+- 播放器单位是**毫秒**；`rate` 在暂停 / 卡顿时为 0。匀速播放期间不推送，不能靠回调频率驱动进度条。
+- 用途：视频配套的互动题、跟着视频进度出现的彩蛋、「跳到第 N 秒看讲解」。
+- `onPageClose` 不能当唯一存档时机：重要数据在产生时就 `setCloudStorage`，或在 `visibilitychange` 时批量写（`toy-bridge.ts` 已这样做）。

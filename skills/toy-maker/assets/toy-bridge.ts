@@ -267,12 +267,14 @@ function createMockToy(): ToySDK.Toy {
     del: (k: string) => localStorage.removeItem(LS_PREFIX + k),
   }
   const cloud = (): Record<string, string> => safeParse(ls.get('cloud')) ?? {}
-  const appOnly = new Set(['saveImageToAlbum', 'share', 'closeBrowser', 'onContainerChange', 'getContainerState', 'setContainerMode'])
+  const appOnly = new Set(['saveImageToAlbum', 'share', 'sharePicture', 'closeBrowser', 'onContainerChange', 'getContainerState',
+    'setContainerMode', 'onPlayerChange', 'getPlayerState', 'setPlayerState', 'onPageClose'])
+  const whitelistOnly = new Set(['getChargeUnlock', 'openChargePanel'])  // 需平台白名单，mock 按「没开通」处理
   const unsupported = (name: string) => () => Promise.reject(Object.assign(new Error(`[ToySDK] mock: ${name} unsupported`), { type: 'unsupported' }))
   const scores = (board: number): Record<string, number> => safeParse(ls.get(`rank${board}`)) ?? {}
 
   const mock = {
-    isSupport: async (a: string) => !appOnly.has(a),
+    isSupport: async (a: string) => !appOnly.has(a) && !whitelistOnly.has(a),
     navigate: async (req: unknown) => console.info('[toy mock] navigate', req),
     getQrCode: async () => ({ base64: '', url: location.href }),
     getUserProfile: async () => ({ avatar: '', nickname: '本地玩家', toyOpenId: 'mock-open-id' }),
@@ -283,6 +285,11 @@ function createMockToy(): ToySDK.Toy {
       data: { isFollowing: false, isAuthor: false, isOldFan: false, hasFanMedal: false, isCharging: false },
     }),
     getVideoUserActions: async () => ({ status: 'ok', items: [] }),
+    getAuthorVideoRange: async () => ({ items: [], hasMore: false }),
+    getAnnualReport: unsupported('getAnnualReport'),  // 本地没有年报：走兜底页
+    getChargeUnlock: async () => ({ status: 'unsupported' }),
+    openChargePanel: unsupported('openChargePanel'),
+    onChargeUnlockChange: () => () => {},
     getCloudStorage: async (keys?: string[]) => {
       const all = cloud()
       if (!keys || keys.length === 0) return all
@@ -321,6 +328,11 @@ function createMockToy(): ToySDK.Toy {
     getContainerState: unsupported('getContainerState'),
     setContainerMode: unsupported('setContainerMode'),
     onContainerChange: () => () => {},
+    sharePicture: unsupported('sharePicture'),
+    getPlayerState: unsupported('getPlayerState'),
+    setPlayerState: unsupported('setPlayerState'),
+    onPlayerChange: () => () => {},
+    onPageClose: () => () => {},
   }
   return mock as unknown as ToySDK.Toy
 }

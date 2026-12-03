@@ -1,6 +1,6 @@
 ---
 name: toy-maker
-description: "B站 Toy（bilibili.com/toy）全类型作品的创作与开发 skill：测试、工具、生成器/整活、攻略、合集、互动玩法、游戏都覆盖。先实时抓取 Toy 广场（btoy/square）的本周必玩、上升榜、同题材作品做对标，结合爆款规律和各类型手册，把开发者的想法打磨成一份成熟的定稿方案；再负责搭项目、接入 Toy JS SDK（window.toy：云存档、排行榜、共享存档、昵称头像、关注/充电/三连检测、分享、二维码、保存图片、横竖屏与沉浸、安全区、摄像头麦克风、输入内容检测）、适配 B站 App、合规自查、构建检查，最后交给官方 toy CLI 发布。只要用户想做/在做/想改一个 B站 Toy，或者只是有个点子想听听能不能火、问做什么类型、要对标、要方案，或提到 Toy 广场、本周必玩、Toy SDK、toy-sdk.js、window.toy、云存档、排行榜、横屏、安全区、审核不过、合规、白屏黑屏、index.html 1MB，就使用本 skill——即使用户没说「skill」「SDK」。纯发布/更新/统计/绑视频的 CLI 操作交给官方 `toy` skill。"
+description: "B站 Toy（bilibili.com/toy）全类型作品的创作与开发 skill：测试、工具、生成器/整活、攻略、合集、互动玩法、游戏都覆盖。先实时抓取 Toy 广场（btoy/square）的本周必玩、上升榜、同题材作品做对标，结合爆款规律和各类型手册，把开发者的想法打磨成一份成熟的定稿方案；再负责搭项目、接入 Toy JS SDK（window.toy：云存档、排行榜、共享存档、昵称头像、关注/充电/三连检测、充电解锁付费内容、分享链接与分享图片、二维码、保存图片、年度报告、视频播放器联动、横竖屏与沉浸、安全区、摄像头麦克风、输入内容检测）、适配 B站 App、合规自查、构建检查，最后交给官方 toy CLI 发布。只要用户想做/在做/想改一个 B站 Toy，或者只是有个点子想听听能不能火、问做什么类型、要对标、要方案，或提到 Toy 广场、本周必玩、Toy SDK、toy-sdk.js、window.toy、云存档、排行榜、横屏、安全区、审核不过、合规、白屏黑屏、index.html 1MB，就使用本 skill——即使用户没说「skill」「SDK」。纯发布/更新/统计/绑视频的 CLI 操作交给官方 `toy` skill。"
 ---
 
 # toy-maker：把创意做成能过审、被人玩、被人传的 B站 Toy
@@ -50,6 +50,7 @@ python3 "<toy-maker-dir>/scripts/fetch_square.py" --search <题材关键词...>
 输出在当前目录 `.toy-maker/showcase.md`（本周必玩、上升最快、今日推荐、各类型总榜、同题材搜索结果）。读法见 `references/hit-patterns.md`。
 
 - 用的是广场网页自己调用的公开只读接口，不需要登录和浏览器。`--sdk-scan 20` 可以额外统计热门作品用了哪些 SDK 能力（较慢，按需）。
+- 装了官方 CLI（v0.8+）的话，`toy plaza --json` 也能看本周必玩、官号视频和分类列表，可作补充或在抓取失败时替代。
 - 拿不到（退出码 3 表示用了内置快照，2 表示快照也没有）：说一句，改用快照，或用当前环境里任何能开网页的工具看 https://www.bilibili.com/btoy/square ，都不行就跳过，不影响后面的步骤。
 - **热度 ≠ 值得模仿**：福利领取、信息差、拉人互助类高游玩作品贴着红线、几乎零互动，不作为对标。
 - 引用具体作品和数字时带链接和抓取日期。
@@ -99,12 +100,21 @@ python3 "<toy-maker-dir>/scripts/fetch_square.py" --search <题材关键词...>
 
 要点（细节以 `references/sdk-api.md` 为准）：
 
-- 除 `onContainerChange`（同步返回取消函数）外全部返回 Promise。错误 message 带 `[ToySDK]` 前缀。
-- **两类失败形态不同**：用户/作者/视频互动这些数据类接口**不抛错，用 `status` 字段表达**（`ok / partial / unauthorized / denied / unsupported / ...`），先判 `status === 'ok'` 再读 `data`；云存储、共享存档、排行榜失败时 **reject**，要 `try/catch`。
-- 仅 App 内可用：`saveImageToAlbum`、`share`、`closeBrowser`、`onContainerChange`、`getContainerState`、`setContainerMode`。调用前 `await toy.isSupport('xxx')`，Web 端给替代方案（如 `<a download>`、展示二维码）。
-- **必须在用户手势里直接调用**：`navigate`、`requestCamera`、`requestMicrophone`；`getUserProfile` 首次授权也要由用户操作触发。别在 `await` 了别的网络请求之后再调，手势激活可能已失效。
+- 除 `onContainerChange` / `onPlayerChange` / `onPageClose` / `onChargeUnlockChange`（同步返回取消函数）外全部返回 Promise。错误 message 带 `[ToySDK]` 前缀。
+- **两类失败形态不同**：用户/作者/视频互动、充电档位这些数据类接口**不抛错，用 `status` 字段表达**（`ok / partial / unauthorized / denied / unsupported / ...`），先判 `status === 'ok'` 再读 `data`；云存储、共享存档、排行榜、`getAuthorVideoRange`、`getAnnualReport` 失败时 **reject**，要 `try/catch`。
+- 仅 App 内可用：`saveImageToAlbum`、`share`、`sharePicture`、`closeBrowser`、`onContainerChange`、`getContainerState`、`setContainerMode`、`onPlayerChange`、`getPlayerState`、`setPlayerState`、`onPageClose`。调用前 `await toy.isSupport('xxx')`，Web 端给替代方案（如 `<a download>`、展示二维码）。
+- **必须在用户手势里直接调用**：`navigate`、`requestCamera`、`requestMicrophone`、`openChargePanel`；`getUserProfile` 首次授权也要由用户操作触发。别在 `await` 了别的网络请求之后再调，手势激活可能已失效。
 - 本地开发没有 `window.toy`（或 SDK 只认 `/toy/<slug>/` 路径），所以**通过一层桥接调用**，别在业务代码里到处直接写 `window.toy`。`assets/toy-bridge.ts` 已经处理：SDK 不可用时自动用 localStorage mock、批量防抖写存档、页面隐藏时落盘、307044 指数退避。拷进项目后按需裁剪。
 - TS 项目把 `assets/toy.d.ts` 拷进 `types/toy.d.ts`。
+
+2026-11 版 SDK 新增的能力（写法见 `references/recipes.md` §14–§18）：
+- **充电解锁付费内容**：`getChargeUnlock({ minPrice })` + `openChargePanel` + `onChargeUnlockChange`。**需平台白名单开通**；`minPrice` 单位是**分**（12 元传 `1200`），且只有 ≥12 元档能解锁内容；只有 `status === 'ok' && data.unlocked` 才放行，其余状态一律按未解锁；拉起收银台不等于付款成功；不要轮询；回调里只换 UI、不要整页刷新。
+- **分享图片本身**：`sharePicture({ url | base64Data })`，和 `share`（分享链接）不同，适合成绩海报、表情包；base64 上限 2M。
+- **作者视频按时间取**：`getAuthorVideoRange({ start, end })`，unix 秒，跨度 ≤366 天，每批 50 条，`hasMore` 续取时 `end` 固定、按 `bvid` 去重。
+- **年度报告**：`getAnnualReport({ edition: '2026' })`，读当前观众和「年度挚爱 UP」之间的年度数据，做「粉丝 × UP 年度回忆」类 Toy。首次调用平台弹授权协议，拒绝会直接关闭 Toy；12 月下旬前返回示例数据；**2027-03-31 下线**，必须准备兜底页；未满 14 周岁的实名用户拿不到数据。
+- **联动视频播放器**：`onPlayerChange` / `getPlayerState` / `setPlayerState`，读写宿主视频的进度、播放、静音（毫秒）；回调不按帧推送，进度要按 `position + (Date.now() - timestamp) * rate` 自己插值。
+- **页面关闭通知**：`onPageClose` 不保证送达，只能做尽力而为的收尾，存档要在产生时就写。
+- `navigate` 新增 `type: 'topic'`（话题，`id` 为 topic_id）。
 
 **频率限制**（同一 Toy 所有玩家共享额度，超限报 `307044`）——云存储当存档不当内存、批量代替循环、读结果缓存不轮询、排行榜结算时提交一次、失败指数退避。**具体阈值不公开且可调，不要写死数字做节流，也别向用户报具体 QPS。** 拉取要设计「加载中」状态，别假设瞬时完成。
 
@@ -114,7 +124,7 @@ python3 "<toy-maker-dir>/scripts/fetch_square.py" --search <题材关键词...>
 
 - `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`。
 - 横屏 / 沉浸：先 `onContainerChange` 监听，再 `setContainerMode({ orientation: 'landscape', immersive: true })`；`Promise<void>` 不代表生效，**以收到匹配的状态为准**。手机不支持「横屏且非沉浸」。需要 B站 App 9.9.0+；旧客户端要做旋转自适应兜底（CSS 检测宽高比，提示用户旋转）。
-- 沉浸模式下：顶部有胶囊按钮，用 `state.safeArea` 避开，**交互元素不要放在安全区里（尤其顶部）**；评论栏会隐藏。
+- 安全区：**直接用 SDK 返回的 `safeArea`（CSS px，已包含右上角胶囊）**，不要用 `window.innerHeight` 或 CSS `env(safe-area-inset-*)` 自己估；非沉浸态通常为 0；方向、尺寸会变，用 `onContainerChange` 跟进。**交互元素不要放在安全区里（尤其顶部）**；沉浸模式下评论栏会隐藏。
 - 视口变化后要重新布局：Canvas 重设尺寸；Phaser 在 `onContainerChange` 里 `game.scale.refresh()`，再加一次延时重试兜底（全屏横屏后画面变小的已知问题）。
 - 多机型按键：允许玩家在设置里调整虚拟按键位置；设置类入口收进二级菜单。
 - 音频：移动端需用户手势后才能出声，首屏放「点击开始」解锁 AudioContext。
@@ -173,6 +183,7 @@ python3 "<toy-maker-dir>/scripts/make_release.py" <dist目录> --title "<Toy 名
 - 没装 skill：`npx -y skills add bilibili/toy --skill toy -g -y`；没装 CLI：`curl -fsSL https://boss.hdslb.com/toy-cli/toy/install.sh | bash`，再 `toy login`。
 - 装了就按官方 skill 走（`--help-json` 发现参数、`--json` 输出、**先预览 → 用户明确确认 → 才加 `--yes` 提交审核**、slug 发布后不可改）。
 - 首发建议「链接访问」测试，确认后再改「所有人可见」（公开才进 Toy 广场）。审核通常 10 分钟内；新建 Toy 的封面图标也要审核，期间可能不显示。
+- CLI v0.8 起 `create` / `update` 支持 `--app-only`：端外浏览器只显示「请在 App 内打开」引导页，适合付费内容等不想被端外访问的 Toy（它按 UA 判断，只是降低绕过风险，不是鉴权）。另有 `toy plaza`（看广场）、`toy notify`（创作者通知）、`toy token`（CI/CD 部署令牌）。
 - 封面建议 4:3（如 1200×900），图标 PNG/JPEG ≤512KB、≤1024px，二者是不同字段。
 - 发布后：绑定本人视频（一个视频只能绑一个 Toy），推荐一条横屏 + 多条竖屏切片；多次修改攒一起更新以减少审核次数。
 

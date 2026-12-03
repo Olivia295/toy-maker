@@ -34,8 +34,11 @@ SDK_METHODS = ("isSupport navigate saveImageToAlbum share getQrCode closeBrowser
                "getAuthorProfile getAuthorVideos getAuthorRelation getVideoUserActions setCloudStorage "
                "getCloudStorage removeCloudStorage setSharedStorage getSharedStorage removeSharedStorage "
                "submitScore getRankList getMyRank requestCamera requestMicrophone stopMedia "
-               "onContainerChange getContainerState setContainerMode checkInputSafety").split()
-APP_ONLY = ["saveImageToAlbum", "share", "closeBrowser", "onContainerChange", "getContainerState", "setContainerMode"]
+               "onContainerChange getContainerState setContainerMode checkInputSafety "
+               "sharePicture getAuthorVideoRange getAnnualReport getChargeUnlock openChargePanel onChargeUnlockChange "
+               "onPlayerChange getPlayerState setPlayerState onPageClose").split()
+APP_ONLY = ["saveImageToAlbum", "share", "sharePicture", "closeBrowser", "onContainerChange", "getContainerState",
+            "setContainerMode", "onPlayerChange", "getPlayerState", "setPlayerState", "onPageClose"]
 RATE_LIMITED = ["getCloudStorage", "setCloudStorage", "removeCloudStorage", "getSharedStorage",
                 "setSharedStorage", "submitScore", "getRankList", "getMyRank"]
 
@@ -168,6 +171,25 @@ def check(path: str) -> Report:
     for m in LOOP_CALL.finditer(code):
         r.warn(f"循环体内调用了 {m.group(1)}：应改成一次批量调用")
         break
+    # paid content via charge unlock (SDK 2026-11)
+    if has_call(code, "getChargeUnlock") or has_call(code, "openChargePanel"):
+        for m in re.finditer(r"minPrice\s*:\s*(\d+(?:\.\d+)?)", code):
+            v = float(m.group(1))
+            if v < 1200:
+                r.warn(f"minPrice: {m.group(1)}：单位是「分」，且只有 ≥1200（12 元档）能解锁内容；传 12 会被当成 0.12 元、6 元档不支持解锁")
+                break
+        if has_call(code, "openChargePanel") and not (has_call(code, "onChargeUnlockChange") or "visibilitychange" in code):
+            r.warn("调用了 openChargePanel 但没有 onChargeUnlockChange / visibilitychange 重查：收银台拉起不等于付款，回到页面后要重新鉴权")
+        if re.search(r"setInterval\s*\([^;]{0,300}?getChargeUnlock", code, re.S):
+            r.warn("定时轮询 getChargeUnlock：接口有配额，首次展示前查一次 + 页面重新可见时由 onChargeUnlockChange 处理即可")
+        if re.search(r"location\.reload\s*\(", code):
+            r.info("代码里有 location.reload()：充电解锁回调里不要整页刷新，会丢掉作品的内存状态")
+    if has_call(code, "getAnnualReport"):
+        r.info("用了 getAnnualReport：年报数据 2027-03-31 下线、多数观众没有你的数据、未满 14 周岁实名用户拿不到——确认已有兜底页")
+    if uses_sdk and re.search(r"env\(\s*safe-area-inset", code):
+        r.warn("用了 CSS env(safe-area-inset-*)：官方建议直接读 SDK 的 safeArea（getContainerState / onContainerChange，已含胶囊），不要自己估")
+    if has_call(code, "onPageClose") and not any(has_call(code, m) for m in ("setCloudStorage", "setSharedStorage")) and "visibilitychange" not in code:
+        r.warn("只在 onPageClose 里收尾：它不保证送达，重要数据要在产生时或 visibilitychange 时就保存")
     if any(has_call(code, m) for m in RATE_LIMITED) and "307044" not in code:
         r.warn("用了云存储/排行榜，但没看到对 307044（限流）的处理：catch 后应指数退避并提示玩家")
     if "toyOpenId" in code and re.search(r"(gtag|_hmt|sensors|umeng|track|analytics)\s*[\.(]", code, re.I):

@@ -15,6 +15,7 @@
 - 教育类（物理、化学、历史互动）：工具感强、收藏率高，适合 UP 主的知识区视频配套。
 
 ## 推荐 SDK
+`sharePicture`（作品图直接分享）、`onPlayerChange` / `setPlayerState`（配合绑定视频做跟播互动，见 recipes §18）、`getAnnualReport`（年底做「粉丝 × UP 年度回忆」，见 recipes §17，2027-03-31 下线）、
 `saveImageToAlbum` / `getQrCode` / `share`、`setCloudStorage`（作品存档 ≤1024 字节/key，复杂作品要压缩编码）、
 `getAuthorRelation` / `getVideoUserActions`（解锁部件）、`requestMicrophone`（声音玩具，用完 `stopMedia`）。
 

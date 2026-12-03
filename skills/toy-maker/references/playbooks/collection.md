@@ -15,6 +15,7 @@
 - 可做「通关打卡」：用云存档记录玩过哪几个，给全部玩过的玩家一个称号。
 
 ## 推荐 SDK
+`getAuthorVideoRange`（按时间自动列出作者全部视频，不用手填 bvid，见 recipes §16）、
 `navigate`（type: toy / video / space）、`getAuthorProfile` / `getAuthorVideos`（自动展示作者信息与视频）、
 `setCloudStorage`（打卡进度）、`getAuthorRelation`（粉丝专属区，额外内容）。
 

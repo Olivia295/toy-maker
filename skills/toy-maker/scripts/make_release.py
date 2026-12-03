@@ -222,6 +222,7 @@ def main(argv=None) -> int:
     ap.add_argument("--description", help="详细介绍（文本文件路径）")
     ap.add_argument("--activity", default="")
     ap.add_argument("--watermark", action="store_true", help="含自由绘制/用户内容时开启访问者水印")
+    ap.add_argument("--app-only", action="store_true", help="仅允许在哔哩哔哩 App 内打开（CLI v0.8+；端外只显示引导页）")
     ap.add_argument("--theme", choices=["dark", "light"])
     ap.add_argument("--toy-id", help="已发布过就填 id，CLI 命令会生成 update 而不是 create")
     ap.add_argument("--source", help="项目源码目录，一并打包留档")
@@ -321,6 +322,8 @@ def main(argv=None) -> int:
         flags.append(f"--activity {a.activity}")
     if a.watermark:
         flags.append("--watermark")
+    if a.app_only:
+        flags.append("--app-only")
     if a.visibility == "password":
         flags.append('--access-password "<4-32 位密码>"')
     if a.toy_id:
@@ -353,6 +356,7 @@ def main(argv=None) -> int:
           f"- **分类**：{CATEGORIES.get(a.category, '（未指定）')}",
           f"- **发布方式**：{VIS[a.visibility]}（建议首发「链接访问」，用小号在 B站 App 实测后再改「所有人可见」）",
           f"- **访问者水印**：{'开启' if a.watermark else '关闭'}（含自由绘制/用户内容的 Toy 必须开启）",
+          f"- **仅 App 内打开**：{'开启' if a.app_only else '关闭'}（付费内容等不想被端外访问时开启；只降低绕过风险，不是鉴权）",
           f"- **参与活动**：{a.activity or '不参与'}",
           f"- **封面**：{assets.get('cover', {}).get('file', '（未提供）')}　**图标**：{assets.get('icon', {}).get('file', '（未提供）')}"]
     if a.summary:

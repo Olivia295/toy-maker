@@ -16,6 +16,7 @@
 - 展会/活动类：活动前一周上线，活动结束后转成「回顾」。
 
 ## 推荐 SDK
+`getAuthorVideoRange`（自动生成按时间排序的攻略视频目录）、`onPlayerChange` / `setPlayerState`（「跳到第 N 秒看讲解」）、
 `setCloudStorage/getCloudStorage`（收集进度，128 key 上限，用位图压缩大量勾选）、`navigate`、
 `getQrCode`（PC 查好扫码到手机）、`getAuthorVideos`（自动列出作者的攻略视频）。
 

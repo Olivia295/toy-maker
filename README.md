@@ -54,7 +54,7 @@ toy-maker 把这些知识、数据和流程打包成一个 Skill，装上之后�
 <td valign="top">
 
 **🧩 SDK 接入不再靠猜**<br>
-云存档、排行榜、共享存档、昵称头像、关注/充电/三连检测、分享、二维码、存相册、横竖屏与沉浸、安全区、摄像头麦克风、输入内容检测——13 个场景的现成写法，外加本地自动 mock 的桥接层 `toy-bridge.ts`。
+云存档、排行榜、共享存档、昵称头像、关注/充电/三连检测、充电解锁付费内容、分享链接与分享图片、二维码、存相册、年度报告、视频播放器联动、横竖屏与沉浸、安全区、摄像头麦克风、输入内容检测——18 个场景的现成写法（已对齐 2026-11-17 版官方 SDK），外加本地自动 mock 的桥接层 `toy-bridge.ts`。
 
 </td>
 </tr>
@@ -132,7 +132,7 @@ cp -R toy-maker/skills/toy-maker ~/.claude/skills/
 
 > [!IMPORTANT]
 > 本仓库附带了两份 **B站官方文档原文**：`skills/toy-maker/references/sdk-api.md`（Toy JS SDK 能力清单）和 `skills/toy-maker/assets/toy.d.ts`（SDK 类型声明）。
-> 它们来自 [Toy 开放能力页](https://www.bilibili.com/toy/publish/sdk) 的「下载 Markdown」「下载 toy.d.ts」——该页面**需要登录有 Toy 权限的账号才能查看**。文件于 2026-10-28 下载，原样收录（仅在文件顶部加了来源注释），版权归哔哩哔哩所有，不适用本仓库的 MIT 许可证。如权利方要求，我们会立即移除。
+> 它们来自 [Toy 开放能力页](https://www.bilibili.com/toy/publish/sdk) 的「下载 Markdown」「下载 toy.d.ts」——该页面**需要登录有 Toy 权限的账号才能查看**。文件于 2026-12-03 下载（官方文档自注更新于 2026-11-17），原样收录（仅在文件顶部加了来源注释），版权归哔哩哔哩所有，不适用本仓库的 MIT 许可证。如权利方要求，我们会立即移除。
 
 SDK 在持续更新，**以线上最新版本为准**。有 Toy 权限的话，建议用前重新下载覆盖一次：
 
@@ -188,7 +188,7 @@ skills/toy-maker/
 │   ├── playbooks/               # 7 类 Toy 手册：test / tool / game / interactive-play / guide / collection / meme-generator
 │   ├── ops-whitepaper.md        # 官方《Toy 运营白皮书》要点：选题、传播、四阶助推、长线运营、运营清单
 │   ├── final-plan.md            # 方案定稿流程与模板
-│   ├── recipes.md               # 13 个 SDK 功能的写法
+│   ├── recipes.md               # 18 个 SDK 功能的写法
 │   ├── platform-rules.md        # 官方 FAQ 的开发者向整理（打包、兼容、数据、合规、审核、增长）
 │   ├── publish-guide.md         # 官方发布指南、文件白名单、使用协议要点
 │   ├── sdk-api.md               # 【官方原文】Toy JS SDK 能力清单（需登录才能查看，见上文说明）

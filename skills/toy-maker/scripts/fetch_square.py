@@ -47,7 +47,9 @@ SDK_METHODS = ("isSupport navigate saveImageToAlbum share getQrCode closeBrowser
                "getAuthorProfile getAuthorVideos getAuthorRelation getVideoUserActions setCloudStorage "
                "getCloudStorage removeCloudStorage setSharedStorage getSharedStorage removeSharedStorage "
                "submitScore getRankList getMyRank requestCamera requestMicrophone stopMedia "
-               "onContainerChange getContainerState setContainerMode checkInputSafety").split()
+               "onContainerChange getContainerState setContainerMode checkInputSafety "
+               "sharePicture getAuthorVideoRange getAnnualReport getChargeUnlock openChargePanel onChargeUnlockChange "
+               "onPlayerChange getPlayerState setPlayerState onPageClose").split()
 ENGINES = [
     ("Unity", re.compile(r"UnityLoader|createUnityInstance|\.unityweb|\.framework\.js", re.I)),
     ("Cocos", re.compile(r"cocos2d|cc\.game|CCClass|cocos-js", re.I)),

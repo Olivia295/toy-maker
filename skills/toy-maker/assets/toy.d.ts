@@ -1,4 +1,4 @@
-// 来源：https://www.bilibili.com/toy/publish/sdk 「下载 toy.d.ts」（需登录有 Toy 权限的账号），下载于 2026-10-28。
+// 来源：https://www.bilibili.com/toy/publish/sdk 「下载 toy.d.ts」（需登录有 Toy 权限的账号），下载于 2026-12-03。
 // 版权归哔哩哔哩所有，原样收录供开发参考；以线上最新版本为准。
 /**
  * Toy JS SDK 类型声明（面向创作者）
@@ -13,8 +13,9 @@
  *
  * 通用约定：
  * - 所有方法抛出的 Error，message 统一带 `[ToySDK]` 前缀。
- * - 数据类能力（用户 / 作者 / 视频互动）不抛错时通过 `status` 字段表达结果，
- *   需要先判断 `status === 'ok'` 再读 `data` / `items`。
+ * - 数据类能力（作者 / 视频互动）不抛错时通过 `status` 字段表达结果，
+ *   需要先判断 `status === 'ok'` 再读 `data` / `items`。`getUserProfile`、
+ *   `getAuthorVideoRange` 与 `getAnnualReport` 例外：直接返回数据，失败时 Promise reject。
  * - 云存储与排行榜失败时 Promise reject，需要 try/catch。
  */
 
@@ -24,7 +25,7 @@ declare namespace ToySDK {
   // ---------------------------------------------------------------------------
 
   /** 站内跳转的目标页面类型。 */
-  type NavigateType = 'video' | 'space' | 'search' | 'opus' | 'tribee' | 'toy'
+  type NavigateType = 'video' | 'space' | 'search' | 'opus' | 'tribee' | 'toy' | 'topic'
 
   interface NavigateReq {
     /** 目标页面类型。 */
@@ -74,6 +75,44 @@ declare namespace ToySDK {
   }
 
   // ---------------------------------------------------------------------------
+  // 保存媒体（图片 / GIF / 视频）
+  // ---------------------------------------------------------------------------
+
+  /** `image` 覆盖静态图与 GIF（由 `mimeType` 区分）；`video` 为视频。 */
+  type SaveMediaType = 'image' | 'video'
+
+  /**
+   * 数据来源 `url` / `base64Data` / `blob` 至少传一个，同时传时优先级 `url` > `base64Data` > `blob`。
+   * 视频优先用 `url`；base64 / blob 会在 iframe、宿主页、客户端之间整段复制，体积越大内存峰值越高。
+   */
+  interface SaveMediaReq {
+    type: SaveMediaType
+    /**
+     * 图片：`image/png` `image/jpeg` `image/gif` `image/webp`；
+     * 视频：`video/mp4` `video/quicktime` `video/webm`。
+     * 不传时依次从 data URL 前缀、`blob.type`、`fileName`、`url` 扩展名推断，推断不出会 reject。
+     */
+    mimeType?: string
+    /** 写入相册的文件名（不含路径，≤64 字符，字母数字中文与 `_-.`）。不传由 SDK 生成。 */
+    fileName?: string
+    /** 端可访问的 http(s) 地址，由客户端流式下载，单文件 ≤ 200MB。 */
+    url?: string
+    /** base64 数据，可带 data URL 前缀。上限：图片 5MB、视频 20MB（按字符串长度算）。 */
+    base64Data?: string
+    /** Blob / File（如 MediaRecorder 录制结果），SDK 内部转 base64，上限同 `base64Data`。 */
+    blob?: Blob
+    /** 申请相册权限时展示给用户的提示文案。 */
+    hintMsg?: string
+    /** 附加元数据，均为可选正数。 */
+    metadata?: { width?: number; height?: number; durationMs?: number }
+  }
+
+  interface SaveMediaResp {
+    /** 保存后的本地文件路径，由客户端返回。 */
+    localPath: string
+  }
+
+  // ---------------------------------------------------------------------------
   // 分享与二维码
   // ---------------------------------------------------------------------------
 
@@ -112,6 +151,17 @@ declare namespace ToySDK {
     url: string
   }
 
+  /**
+   * 分享图片本身（非链接的卡片配图）。字段形制与 `SaveImageReq` 一致。
+   * `url` 与 `base64Data` 至少传一个，都不传本地抛 `invalid_param`；同时传时以 `url` 为准。
+   */
+  interface SharePictureReq {
+    /** 网络图片地址。图片较大时优先用 url。 */
+    url?: string
+    /** base64 图片数据，最大 2M，超出由端侧拒绝。 */
+    base64Data?: string
+  }
+
   // ---------------------------------------------------------------------------
   // 容器状态与控制
   // ---------------------------------------------------------------------------
@@ -128,7 +178,7 @@ declare namespace ToySDK {
     height: number
   }
 
-  /** 沉浸态下系统状态栏与导航栏占用的空间，单位为 CSS px。 */
+  /** 沉浸态下系统状态栏与导航栏占用的空间（`top` 已包含右上角胶囊按钮），单位为 CSS px。 */
   interface ToySafeArea {
     top: number
     right: number
@@ -160,6 +210,48 @@ declare namespace ToySDK {
 
   /** `onContainerChange` 的状态通知。 */
   type ContainerStateListener = (state: ToyContainerState) => void
+
+  // ---------------------------------------------------------------------------
+  // 播放器状态与控制、页面关闭通知
+  // ---------------------------------------------------------------------------
+
+  /** `ToyPlayerState.changedFields` 中可能出现的字段名（不含采样时刻 `timestamp`）。 */
+  type ToyPlayerField = 'position' | 'duration' | 'playing' | 'muted' | 'rate'
+
+  /**
+   * 宿主视频播放器当前完整状态。
+   *
+   * `position` / `rate` / `timestamp` 是同一时刻采样的一组值，不要只取 `position` 当作当前进度：
+   * 实时进度 = `position + (Date.now() - timestamp) * rate`。
+   */
+  interface ToyPlayerState {
+    /** 采样时刻的播放位置，单位毫秒。 */
+    position: number
+    /** 视频总时长，单位毫秒；端侧未知时为 0。 */
+    duration: number
+    playing: boolean
+    muted: boolean
+    /** 采样时刻的实际播放速率：1 为原速、2 为二倍速；暂停 / 卡顿 / 未就绪时为 0。 */
+    rate: number
+    /** `position` 与 `rate` 的采样时刻，epoch 毫秒，与 `Date.now()` 同源。 */
+    timestamp: number
+    /** 首次推送包含全部字段；主动读取 `getPlayerState` 时为空数组。 */
+    changedFields: ToyPlayerField[]
+  }
+
+  /** 原子更新播放位置、播放 / 暂停与静音；未传字段保持当前状态，三项都不传本地抛 `invalid_param`。 */
+  interface SetPlayerStateReq {
+    /** 目标播放位置，单位毫秒，须为非负整数。 */
+    position?: number
+    playing?: boolean
+    muted?: boolean
+  }
+
+  /** `onPlayerChange` 的状态通知。 */
+  type PlayerStateListener = (state: ToyPlayerState) => void
+
+  /** `onPageClose` 的关闭通知，无参数。 */
+  type PageCloseListener = () => void
 
   // ---------------------------------------------------------------------------
   // 用户信息
@@ -344,6 +436,42 @@ declare namespace ToySDK {
     items: AuthorVideoItem[]
   }
 
+  /**
+   * 按发布时间段取视频的时间范围，unix 秒，闭区间。两项都可以不传：
+   * `end` 默认当前时间，`start` 默认 `end` 往前 365 天。跨度不超过 366 天。
+   */
+  interface AuthorVideoRangeReq {
+    start?: number
+    end?: number
+  }
+
+  /** 时间段视频列表项。精简结构：没有简介、分区、分 P、付费与排行信息。 */
+  interface AuthorRangeVideo {
+    aid: number
+    bvid: string
+    title: string
+    /** 封面地址，SDK 已归一化 CDN 域名。 */
+    cover: string
+    /** 发布时间，unix 秒。 */
+    publishTime: number
+    /** 总时长，秒。 */
+    duration: number
+    /** 统计数据，口径同 `AuthorVideo['stat']`。 */
+    stat: AuthorVideo['stat']
+    /** 是否联合投稿。 */
+    isCooperation: boolean
+  }
+
+  interface AuthorVideoRange {
+    /** 按发布时间正序，最多 50 条；时间段内没有视频时为空数组。 */
+    items: AuthorRangeVideo[]
+    /**
+     * 时间段内是否还有后续视频。为 `true` 时 `items` 可能少于 50 条。
+     * 续取：下一次 `start` 填本批最后一条的 `publishTime`，`end` 沿用首次请求的值，结果按 `bvid` 去重。
+     */
+    hasMore: boolean
+  }
+
   // ---------------------------------------------------------------------------
   // 作者互动关系
   // ---------------------------------------------------------------------------
@@ -407,6 +535,174 @@ declare namespace ToySDK {
     /** 整体状态；部分项失败时为 `partial`。 */
     status: ToyDataStatus
     items: VideoUserActionItem[]
+  }
+
+  // ---------------------------------------------------------------------------
+  // 充电档位
+  // ---------------------------------------------------------------------------
+
+  interface ChargeUnlockReq {
+    /**
+     * 档位门槛金额，**单位：分**（1200 = 12 元）。全链路同一单位，不做换算；
+     * 按「元」传会让门槛差 100 倍，这是本能力最容易出的故障。
+     *
+     * 只接受正整数，上限由平台控制（超限返回 `invalid_argument`）。
+     */
+    minPrice: number
+  }
+
+  interface ChargeUnlock {
+    /** 当前访问用户是否已达到该档位（作者本人恒 `true`）。 */
+    unlocked: boolean
+  }
+
+  interface ChargeUnlockResp {
+    /**
+     * `ok` 之外的状态都**不是**「未解锁」：`unavailable` 是没查成（充电侧抖动），
+     * `unauthorized` 是未登录，`denied` 是用户未同意读取互动关系，
+     * `unsupported` 是该 Toy 未开通本能力或当前环境（预览态、旧客户端）不支持。
+     */
+    status: ToyDataStatus
+    /** `status` 非 `ok` 时缺省。 */
+    data?: ChargeUnlock
+  }
+
+  interface OpenChargePanelReq {
+    /** 默认选中的档位金额，**单位：分**，与 `ChargeUnlockReq.minPrice` 同口径。 */
+    minPrice: number
+  }
+
+  // ---------------------------------------------------------------------------
+  // 年报数据
+  // ---------------------------------------------------------------------------
+
+  interface AnnualReportReq {
+    /** 期数，四位年份字符串，如 `'2026'`。传数字或其他格式本地抛 `invalid_param`。 */
+    edition: string
+  }
+
+  /** 见证时刻里的直播场次。 */
+  interface AnnualReportLive {
+    /** 场次 ID。 */
+    live_key: string
+    /** 直播间长号。 */
+    room_id: number
+    /** 直播间**当前**标题，不是该场次开播时的标题。 */
+    title: string
+    /** 直播间**当前**封面，不是该场次开播时的封面。 */
+    cover: string
+    /** 直播间跳转地址。 */
+    jump_url: string
+    /** 场次状态：`0` 已关播无回放，`1` 直播中，`2` 已关播有回放。 */
+    status: number
+    /** 回放稿件 BV 号；没有回放时缺省。 */
+    replay_bvid?: string
+  }
+
+  /**
+   * 见证时刻条目，按优先级升序、最多 5 条。`type`：`1` 最晚投稿、`2` 最长视频、
+   * `3` 人气最高直播、`4` 播放最高、`5` 最近一次每周必看收录、`6` 最近一次上过热门、
+   * `7` 点赞最高、`8` 投币最多。
+   */
+  interface AnnualReportHotArch {
+    type: number
+    /** 视频条目的视频信息，结构同 `getAuthorVideos` 的 `data`；直播条目或视频已删除、不可见时缺省。 */
+    video?: AuthorVideo
+    /** 视频条目为观众第一次看这个视频的日期，直播条目为该场直播的开播日期；unix 秒，没有时缺省。 */
+    watch_date?: number
+    /** 直播条目（`type === 3`）的场次信息；视频条目或场次不存在时缺省。 */
+    live?: AnnualReportLive
+  }
+
+  interface AnnualReportFanMedal {
+    /** 勋章名称。 */
+    name: string
+    /** 勋章等级。 */
+    level: number
+    /** 是否点亮。 */
+    is_light: boolean
+  }
+
+  /** 当前观众与 Toy 作者的直播粉丝关系。为实时数据，不是年度统计值。 */
+  interface AnnualReportFans {
+    /** 粉丝勋章；未持有时为 `null`。 */
+    medal: AnnualReportFanMedal | null
+    /** 大航海等级：`0` 无，`1` 总督，`2` 提督，`3` 舰长。 */
+    guard_level: number
+    /** 大航海陪伴天数（累计值），`0` 表示从未陪伴。 */
+    accompany_days: number
+  }
+
+  /** 年报对象「TA」。 */
+  interface AnnualReportTarget {
+    /** 昵称；暂时获取不到时为空字符串。 */
+    nickname: string
+    /** 头像；暂时获取不到时为空字符串。 */
+    avatar: string
+  }
+
+  /**
+   * 当前观众对年报对象「TA」的年报数据。字段名使用 snake_case，与其他能力的驼峰命名不同。
+   *
+   * 值为 `null` 表示该项对当前观众不适用，或对应视频已删除、不可见，请按缺省展示。
+   * 例如年度挚爱 UP 没有直播间互动类指标，年度挚爱主播没有视频类指标。
+   * 日期均为 unix 秒（北京时间当日 00:00:00）。`*_video` 的结构同 `getAuthorVideos` 的 `data`。
+   */
+  interface AnnualReport {
+    /** 年报对象「TA」：一般是当前 Toy 的作者，官方年报 Toy 中是观众的年度挚爱。暂时获取不到时为 `null`。 */
+    target: AnnualReportTarget | null
+    /** 本期第一次看 TA 的日期。 */
+    first_watch_date: number | null
+    /** 第一次看的那个视频。 */
+    first_watch_video: AuthorVideo | null
+    /** 全年观看 TA 的时长，单位分钟。 */
+    watch_duration: number
+    /** 观看时长排名百分位，0 ~ 99.99，保留 2 位小数，越大越靠前。 */
+    watch_percentile: number
+    /** 有观看记录的自然月数，1 ~ 12。 */
+    watch_month_cnt: number
+    /** 看 TA 的时长占你在 B站总时长的比例，0 ~ 1，保留 4 位小数。 */
+    duration_ratio: number
+    /** 考古了 TA 多少条旧作（本期之前发布的视频）。 */
+    old_arch_cnt: number | null
+    /** 看过的最早一条视频的发布日期。 */
+    oldest_arch_date: number | null
+    /** 看过的最早一条视频。 */
+    oldest_arch_video: AuthorVideo | null
+    /** 追更了 TA 多少条本期新视频。 */
+    chase_arch_cnt: number | null
+    /** 进入 TA 直播间的场次数。 */
+    live_join_cnt: number
+    /** TA 本期公开投稿数。 */
+    up_arch_cnt: number | null
+    /** TA 本期开播次数。 */
+    up_live_cnt: number
+    /** N 刷视频：看了 3 次及以上的视频中次数最多的那个；没有时为 `null`。 */
+    n_watch_video: AuthorVideo | null
+    /** 最近一次看 N 刷视频的日期。 */
+    n_watch_last_date: number | null
+    /** N 刷次数，最小 3。 */
+    n_watch_cnt: number | null
+    /** 本期为 TA 点赞次数。 */
+    likes_cnt: number | null
+    /** 本期为 TA 充电次数。 */
+    elec_cnt: number | null
+    /** 本期为 TA 投币枚数。 */
+    coin_cnt: number | null
+    /** 直播间互动次数，仅年度挚爱主播有。 */
+    interact_cnt: number | null
+    /** 你的评论 / 弹幕被 TA 点赞的次数。 */
+    up_like_cnt: number | null
+    /** 你的评论 / 弹幕被 TA 回复的次数。 */
+    up_reply_cnt: number | null
+    /** 你和 TA 共同的兴趣领域名；没有共同领域时为空字符串。 */
+    up_main_area: string | null
+    /** 共同领域里你看过的 TA 播放量最高的视频。 */
+    resonance_video: AuthorVideo | null
+    /** 见证时刻；没有时为空数组。 */
+    hot_arch_list: AnnualReportHotArch[]
+    /** 直播粉丝关系；暂时获取不到时为 `null`。 */
+    fans: AnnualReportFans | null
   }
 
   // ---------------------------------------------------------------------------
@@ -517,8 +813,9 @@ declare namespace ToySDK {
      * 判断当前环境是否支持指定能力。传能力名（如 `'saveImageToAlbum'`）即可，
      * 带不带 `toy.` 前缀都能匹配。
      *
-     * 端外 Web 不支持 `saveImageToAlbum` / `share` / `closeBrowser` 以及容器控制能力
-     * `onContainerChange` / `getContainerState` / `setContainerMode`，其余能力两端一致
+     * 端外 Web 不支持 `saveImageToAlbum` / `saveMediaToAlbum` / `share` / `sharePicture` / `closeBrowser`、容器控制能力
+     * `onContainerChange` / `getContainerState` / `setContainerMode`、播放器控制能力
+     * `onPlayerChange` / `getPlayerState` / `setPlayerState` 以及 `onPageClose`，其余能力两端一致
      * （二维码 `getQrCode` 两端均可用）。
      */
     isSupport(ability: string): Promise<boolean>
@@ -537,6 +834,20 @@ declare namespace ToySDK {
      * Web 端请改用标准浏览器下载能力（`<a download>` 或 canvas blob URL，需用户点击触发）。
      */
     saveImageToAlbum(req: SaveImageReq): Promise<SaveImageResp>
+
+    /**
+     * 保存图片 / GIF / 视频到系统相册。**仅 B站 App 内可用**，Web 端 reject 为 `unsupported`。
+     *
+     * 能力判断：`isSupport('saveMediaToAlbum')` 为 `true` 表示客户端支持视频；老客户端为 `false`，
+     * 此时 `type: 'image'` 自动降级走 `saveImageToAlbum`，`type: 'video'` 立即 reject 为 `unsupported`。
+     *
+     * 失败时 Promise reject，`error.type` 为粗分类，`error.saveReason` 为具体原因：
+     * `unsupported` 端或客户端版本不支持；`permission_denied` 用户拒绝相册权限；`user_cancelled` 用户取消；
+     * `format_unsupported` 设备相册不支持该格式（如 iOS 的 webm）；`too_large` 超出体积上限；
+     * `download_failed` 下载 url 失败；`write_failed` 写入相册失败；`timeout` 180 秒内未完成。
+     * 完成、失败、取消、超时都会结束 Promise。
+     */
+    saveMediaToAlbum(req: SaveMediaReq): Promise<SaveMediaResp>
 
     /**
      * 拉起 B站 App 的分享面板。**仅 B站 App 内可用**，Web 端调用直接抛错。
@@ -562,6 +873,14 @@ declare namespace ToySDK {
      */
     getQrCode(req?: QrCodeReq): Promise<QrCodeResp>
 
+    /**
+     * 分享图片本身，拉起原生分享面板。**仅 B站 App 内可用**，Web 端调用直接抛错。
+     *
+     * 与 `share` 的区别：`share` 分享的是链接，图片只作卡片配图；`sharePicture`
+     * 分享的就是这张图，适合成绩海报、表情包等场景。
+     */
+    sharePicture(req: SharePictureReq): Promise<void>
+
     /** 关闭当前 WebView 容器。**仅 B站 App 内可用**，Web 端调用直接抛错。 */
     closeBrowser(): Promise<void>
 
@@ -586,6 +905,15 @@ declare namespace ToySDK {
     getAuthorVideos(req: AuthorVideosReq): Promise<AuthorVideosResp>
 
     /**
+     * 按发布时间段获取当前 Toy 作者公开的视频，含作者以联合投稿身份参与的视频，
+     * 按发布时间正序，每次最多 50 条。不能指定作者，不校验登录态。
+     *
+     * 直接返回数据（不带 `status`），失败时 Promise reject：参数不合法 `invalid_param`，
+     * 服务暂不可用 `http_error`。
+     */
+    getAuthorVideoRange(req?: AuthorVideoRangeReq): Promise<AuthorVideoRange>
+
+    /**
      * 获取当前访问用户与当前 Toy 作者的关注、老粉、粉丝勋章状态，
      * 以及当前是否正在对该作者进行包月充电。
      *
@@ -601,6 +929,32 @@ declare namespace ToySDK {
      * `status: 'unsupported'` 且 `items` 为空数组。
      */
     getVideoUserActions(req: VideoUserActionsReq): Promise<VideoUserActionsResp>
+
+    /**
+     * 读取当前登录用户对 UP 主（通常为当前 Toy 的作者，见返回值 `target`）的年度数据，
+     * UP 主可用于制作「粉丝和 UP 主的年度回忆」类 Toy。
+     *
+     * 因平台存储和计算成本，当前仅提供「用户 - 年度挚爱 UP 主」之间的数据：若 UP 主并非某用户的
+     * 年度挚爱 UP 主，通常无法返回数据。制作 Toy 时需考虑访问 Toy 的用户没有该数据的情况。
+     * 接口内置了「当前登录用户 - 年度挚爱 UP 主」的关系查询，直接调用即可。
+     *
+     * 账号首次调用时，平台弹出《年度礼物授权协议》确认框（Toy 不能修改或绕过），用户勾选并同意后
+     * 才返回数据。授权按 Toy 记录：当前 Toy 同意后不再弹，其他 Toy 首次调用仍各弹一次。用户拒绝时 Promise reject 为 `user_denied`，
+     * 平台随即关闭当前 Toy。用户在年报主活动里已同意过的，不再弹窗。
+     *
+     * 失败时 Promise reject，可按 `error.type` 区分：`not_logged_in` 未登录；`user_denied` 用户拒绝授权；`age_restricted`
+     * 当前用户已实名且未满 14 周岁，平台不提供年报数据；`unsupported` 当前环境不支持（预览态、
+     * 外部手机浏览器）；`invalid_param` 期数格式错误；`http_error` 数据暂不可用，请展示兜底内容。
+     *
+     * 年度数据条目较多，可能存在一个用户部分条目数据为空的情况（可空字段为 `null`、数字为 `0`、
+     * `hot_arch_list` 为空数组），请提前准备兜底体验。
+     *
+     * 2026 年年报预计于 2026 年 12 月下旬正式上线，在此之前仅返回示例假数据，仅供制作调试。
+     *
+     * **年报数据将于 2027 年 3 月 31 日下线**，之后调用会 reject（`http_error`），请提前准备兜底内容。
+     */
+    getAnnualReport(req: AnnualReportReq): Promise<AnnualReport>
+
 
     /**
      * 读取云存储。不传或传空数组读取当前用户在该 Toy 下的全部数据；
@@ -623,6 +977,34 @@ declare namespace ToySDK {
 
     /** 批量删除云存储中指定的 key。key 格式非法时本地抛错。 */
     removeCloudStorage(keys: string[]): Promise<void>
+
+    /**
+     * 读取共享存档。不传或传空数组读取当前玩家在该存档下的全部数据；
+     * 未命中的 key 不出现在结果中。
+     *
+     * 与云存储的区别在隔离维度：云存储按「登录用户 + 本 Toy」隔离，共享存档按
+     * 「登录用户 + 存档」隔离，被授权的多个作者名下全部 Toy 读写同一份数据。
+     * `storageId` 形如 `st_` 加 16 位小写字母数字，在创作中心「共享存档」页创建后复制，
+     * 格式不符本地抛 `invalid_param`。key 约束与云存储一致。需用户已登录，不触发用户数据确认。
+     *
+     * 作者未被授权该存档时抛 `no_permission`，存档不存在或已被删除时抛 `not_found`，
+     * 这两类重试无用。私有云存储的数据不会自动迁移到共享存档。
+     */
+    getSharedStorage(storageId: string, keys?: string[]): Promise<Record<string, string>>
+
+    /**
+     * 批量写入共享存档（upsert），同 key 覆盖旧值。
+     *
+     * `items` 必须是普通对象；key / value 约束与 `setCloudStorage` 一致。
+     * 错误语义同 `getSharedStorage`。
+     */
+    setSharedStorage(storageId: string, items: Record<string, string>): Promise<void>
+
+    /**
+     * 批量删除共享存档中指定的 key。只删当前玩家自己的值，不影响其他玩家。
+     * 错误语义同 `getSharedStorage`。
+     */
+    removeSharedStorage(storageId: string, keys: string[]): Promise<void>
 
     /**
      * 监听 Toy 容器状态变化。**仅 B站 App 内可用**，Web 端调用直接抛错。
@@ -653,6 +1035,40 @@ declare namespace ToySDK {
      * 旧客户端可能不通知状态变化。
      */
     setContainerMode(req: SetContainerModeReq): Promise<void>
+
+    /**
+     * 监听宿主视频播放器状态。**仅 B站 App 内可用**，Web 端调用同步抛错。
+     *
+     * 调用后立即返回取消函数，并先收到一次当前完整状态；之后在起播 / 暂停 / 恢复 /
+     * seek / 变速 / 卡顿 / 完播时推送，另有每 10 秒一次心跳。匀速播放期间不推送，
+     * 实时进度请按 `ToyPlayerState` 的说明自行插值。只关心播放 / 静音切换时按
+     * `changedFields` 过滤。不再需要时务必调用返回的取消函数。
+     */
+    onPlayerChange(listener: PlayerStateListener): () => void
+
+    /**
+     * 调用一次即可获取一次播放器当前完整状态，无需先订阅。**仅 B站 App 内可用**，
+     * Web 端调用直接抛错。返回值的 `changedFields` 恒为空数组。
+     */
+    getPlayerState(): Promise<ToyPlayerState>
+
+    /**
+     * 原子更新播放位置、播放 / 暂停与静音。**仅 B站 App 内可用**，Web 端调用直接抛错。
+     *
+     * 只传需要改的字段，未传项保持当前状态。多项同时变更务必一次调用，
+     * 分多次调用会产生可观测的中间态。`position` 超出总时长时由端侧处理。
+     */
+    setPlayerState(req: SetPlayerStateReq): Promise<void>
+
+    /**
+     * 监听页面关闭，端侧在销毁 WebView 前发出通知。**仅 B站 App 内可用**，
+     * Web 端调用同步抛错。
+     *
+     * **不保证送达**：端侧不等待回执即销毁 WebView，回调可能来不及执行。
+     * 不能作为唯一的存档时机，需要持久化的数据应在产生时就写入。
+     * 通知是一次性的，关闭后才注册的监听不会补收。
+     */
+    onPageClose(listener: PageCloseListener): () => void
 
     /**
      * 上报分数到排行榜。需用户已登录，首次提交前由平台完成用户数据确认。

@@ -19,6 +19,7 @@
 - 系列化：同一个模板换题材出续作，用合集 Toy 串起来。
 
 ## 推荐 SDK
+`sharePicture`（成绩海报直接分享成图片）、`getChargeUnlock`（有白名单时：充电解锁额外关卡 / 皮肤，见 recipes §14）、
 `setCloudStorage/getCloudStorage`、`submitScore/getRankList/getMyRank`（5 个榜位可做总分/通关时间/收集数）、
 `getAuthorRelation` + `getVideoUserActions`（额外奖励）、`setContainerMode/onContainerChange`（横屏）、`getUserProfile`。
 
