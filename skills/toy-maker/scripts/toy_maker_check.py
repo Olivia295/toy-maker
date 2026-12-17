@@ -9,6 +9,8 @@
 
 级别：ERROR = 发不出去或几乎必然出问题；WARN = 需要人看一眼（静态匹配，压缩产物里可能误判）。
 退出码：有 ERROR 为 1，否则 0。零依赖。
+
+规则对应：SDK 文档 2026-12-11 版、官方 12.16 更新日志、发布页常见问题与开发最佳实践（2026-12-16 核对）。
 """
 from __future__ import annotations
 
@@ -22,25 +24,37 @@ from dataclasses import dataclass, field
 ENTRY_LIMIT = 1024 * 1024
 TEXT_EXT = {".html", ".htm", ".js", ".mjs", ".css", ".json"}
 SKIP_PARTS = {"node_modules", ".git", "__MACOSX"}
-# 发布页 FAQ 公布的后缀白名单（2026-10），其余文件发布时会被过滤
-WHITELIST_EXT = {".html", ".htm", ".css", ".js", ".json", ".wasm", ".data", ".md", ".csv", ".tsv",
-                 ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".ico", ".woff2", ".woff", ".ttf", ".eot",
-                 ".mp3", ".wav", ".ogg", ".m4a", ".mp4", ".webm", ".atlas", ".ani", ".part", ".nani", ".unityweb"}
+# 发布页常见问题 / SDK 文档「构建与打包规范」公布的后缀白名单（2026-12-16 核对），其余文件发布时会被过滤。
+# .map 在白名单里，但官方要求不要把 SourceMap 打进包，下面单独提醒。
+WHITELIST_EXT = {".html", ".htm", ".css", ".js", ".json", ".wasm", ".webmanifest", ".map",
+                 ".txt", ".data", ".md", ".csv", ".tsv", ".xml", ".lrc", ".ini", ".pdf",
+                 ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".avif", ".ico",
+                 ".woff2", ".woff", ".ttf", ".eot", ".otf",
+                 ".mp3", ".wav", ".ogg", ".m4a", ".mp4", ".webm", ".mov",
+                 ".atlas", ".ani", ".part", ".nani", ".unityweb", ".pck", ".sog", ".bin", ".dat", ".glb", ".hdr",
+                 ".cconb", ".skel", ".dbbin", ".resj", ".resjson", ".csf", ".mix", ".hva", ".vxl"}
+MEDIA_EXT = {".mp3", ".wav", ".ogg", ".m4a", ".mp4", ".webm", ".mov"}
+FILES_SOFT_LIMIT = 2000    # 官方：常规项目数百个以内，重度项目也应 ≤2,000
+FILES_HARD_LIMIT = 10000   # 官方：整包有效文件数超过 10,000 拒绝准入
 IGNORED_NAMES = {".DS_Store", "Thumbs.db", "toy.yaml"}
 ANALYTICS = re.compile(r"googletagmanager|google-analytics\.com|gtag\(|hm\.baidu\.com|_hmt\.push|cnzz\.com|umeng|"
                        r"sensorsdata|51\.la|clarity\.ms|plausible\.io|umami", re.I)
 SDK_SRC = "s1.hdslb.com/bfs/seed/toy/app/sdk/toy-sdk.js"
-SDK_METHODS = ("isSupport navigate saveImageToAlbum share getQrCode closeBrowser getUserProfile "
+SDK_METHODS = ("isSupport navigate saveImageToAlbum saveMediaToAlbum share getQrCode closeBrowser getUserProfile "
+               "getIdentityToken getTribeeMembership "
                "getAuthorProfile getAuthorVideos getAuthorRelation getVideoUserActions setCloudStorage "
                "getCloudStorage removeCloudStorage setSharedStorage getSharedStorage removeSharedStorage "
-               "submitScore getRankList getMyRank requestCamera requestMicrophone stopMedia "
+               "submitScore getRankList getRankInfo getMyRank clearScore requestCamera requestMicrophone stopMedia "
                "onContainerChange getContainerState setContainerMode checkInputSafety "
                "sharePicture getAuthorVideoRange getAnnualReport getChargeUnlock openChargePanel onChargeUnlockChange "
                "onPlayerChange getPlayerState setPlayerState onPageClose").split()
-APP_ONLY = ["saveImageToAlbum", "share", "sharePicture", "closeBrowser", "onContainerChange", "getContainerState",
-            "setContainerMode", "onPlayerChange", "getPlayerState", "setPlayerState", "onPageClose"]
-RATE_LIMITED = ["getCloudStorage", "setCloudStorage", "removeCloudStorage", "getSharedStorage",
-                "setSharedStorage", "submitScore", "getRankList", "getMyRank"]
+APP_ONLY = ["saveImageToAlbum", "saveMediaToAlbum", "share", "sharePicture", "closeBrowser", "onContainerChange",
+            "getContainerState", "setContainerMode", "onPlayerChange", "getPlayerState", "setPlayerState", "onPageClose"]
+# 能批量 / 该缓存的存储与榜单接口：出现在循环里多半是写法问题
+BATCHABLE = ["getCloudStorage", "setCloudStorage", "removeCloudStorage", "getSharedStorage", "setSharedStorage",
+             "removeSharedStorage", "submitScore", "getRankList", "getRankInfo", "getMyRank"]
+# SDK 文档「频率限制」列出的全部接口（按 Toy + 按玩家两层额度，超限 307044）
+RATE_LIMITED = BATCHABLE + ["clearScore", "getChargeUnlock", "checkInputSafety", "getIdentityToken", "getTribeeMembership"]
 
 THIRD_PARTY_LOGIN = re.compile(
     r"graph\.qq\.com|connect\.qq\.com|open\.weixin\.qq\.com|api\.weibo\.com/oauth|taptap\.(?:com|cn)|"
@@ -50,6 +64,8 @@ PAYMENT = re.compile(r"afdian\.(?:net|com)|ifdian\.net|wxp://|qr\.alipay\.com|ko
 ADS = re.compile(r"googlesyndication|doubleclick\.net|adsbygoogle|pangle|pglstatp|bytedance.*\bad\b|"
                  r"gdt\.qq\.com|qzs\.qq\.com/union|unityads|applovin|admob", re.I)
 B23 = re.compile(r"\bb23\.tv/", re.I)
+BILI_SCHEME = re.compile(r"bilibili://[A-Za-z]")
+EXT_REQUEST = re.compile(r"""(?:\bfetch\(\s*|new\s+(?:WebSocket|EventSource)\(\s*|\.open\(\s*["'][A-Z]+["']\s*,\s*)["'`](?:https?|wss?)://([^/"'`\s?#$]+)""")
 STORE_ALLOWED_HOSTS = re.compile(r"(?:^|\.)(?:bilibili\.com|biligame\.com|hdslb\.com|bilivideo\.com|"
                                  r"biliapi\.net|w3\.org|schema\.org|example\.com)$", re.I)
 EXT_LINK = re.compile(r"""(?:href\s*=\s*["']|window\.open\(\s*["']|location(?:\.href)?\s*=\s*["'])(https?:)?//([^/"'\s?#]+)""", re.I)
@@ -58,7 +74,8 @@ INPUT_TAG = re.compile(r"<(?:textarea)\b|<input\b(?![^>]*type\s*=\s*[\"']?(?:but
 FILE_INPUT = re.compile(r"""<input[^>]*type\s*=\s*["']?file""", re.I)
 LOCALSTORAGE = re.compile(r"\blocalStorage\.setItem\b|\blocalStorage\[")
 INTERVAL_CALL = re.compile(r"setInterval\s*\([^;]{0,400}?\b(" + "|".join(RATE_LIMITED) + r")\b", re.S)
-LOOP_CALL = re.compile(r"\b(?:for|while)\s*\([^)]{0,200}\)\s*\{?[^{}]{0,300}?\b(" + "|".join(RATE_LIMITED) + r")\b", re.S)
+LOOP_CALL = re.compile(r"\b(?:for|while)\s*\([^)]{0,200}\)\s*\{?[^{}]{0,300}?\b(" + "|".join(BATCHABLE) + r")\b", re.S)
+PROMISE_ALL_READS = re.compile(r"Promise\.all\s*\(\s*\[.{0,300}?\b(getCloudStorage|getSharedStorage)\b.{0,200}?\b\1\b", re.S)
 UNITY_COMPRESSED = re.compile(r"\.(?:data|wasm|framework\.js)\.(?:gz|br)$|\.unityweb$", re.I)
 
 
@@ -126,10 +143,24 @@ def check(path: str) -> Report:
             r.warn(f"入口 {entry} 已有 {size/1024:.0f}KB，接近 1MB 上限")
 
     texts: dict[str, str] = {}
+    kept = [p for p in files if os.path.splitext(p)[1].lower() in WHITELIST_EXT and os.path.basename(p) not in IGNORED_NAMES]
+    if len(kept) > FILES_HARD_LIMIT:
+        r.error(f"包内有 {len(kept)} 个有效文件，超过 {FILES_HARD_LIMIT} 个会被平台拒绝提交。"
+                "小图合图集 / 雪碧图，零碎 JSON 合并成少量数据文件，短音效做音频精灵，清掉没引用的素材")
+    elif len(kept) > FILES_SOFT_LIMIT:
+        r.warn(f"包内有 {len(kept)} 个有效文件：官方建议常规项目数百个以内、重度项目也不超过 {FILES_SOFT_LIMIT} 个"
+               f"（超过 {FILES_HARD_LIMIT} 拒绝提交），文件多会拖慢审核、上传和首屏")
+    maps = [p for p in files if p.lower().endswith(".map")]
+    if maps:
+        r.warn(f"包里有 {len(maps)} 个 .map（如 {maps[0]}）：官方构建规范要求不要把 SourceMap 打进包，Vite 设 build.sourcemap: false")
+    media = [p for p in files if os.path.splitext(p)[1].lower() in MEDIA_EXT]
+    if media:
+        r.info(f"包里有 {len(media)} 个音频/视频文件：创作者设置里有一项「音视频上传」能力权限（目前只对部分账号测试开放），"
+               "未开通时包内音视频会被怎样处理未核实——先用预览确认声音和视频能正常播放")
     for p, b in files.items():
         ext = os.path.splitext(p)[1].lower()
-        if ext not in WHITELIST_EXT and os.path.basename(p) not in IGNORED_NAMES and not ext == ".map":
-            r.warn(f"{p}: 后缀 {ext or '（无）'} 不在平台白名单里，发布时会被过滤；页面若依赖它（如 .glb/.bin/.txt），换成白名单格式（如 .json/.data）或改名")
+        if ext not in WHITELIST_EXT and os.path.basename(p) not in IGNORED_NAMES:
+            r.warn(f"{p}: 后缀 {ext or '（无）'} 不在平台白名单里，发布时会被过滤；页面若依赖它（如 .gltf/.fnt/.ktx2/.mjs、无后缀文件），换成白名单格式（如 .glb/.json/.data/.js）或改名")
         if ext == ".mp4":
             r.warn(f"{p}: 包含 .mp4（Unity 项目带视频常导致黑屏；视频过大也占包体），考虑改 CDN 加载或移除")
         if UNITY_COMPRESSED.search(p):
@@ -140,7 +171,7 @@ def check(path: str) -> Report:
         r.warn("包里有 package.json / tsconfig.json / src/，像是传了源码；只传构建产物（dist）")
     total = sum(len(b) for b in files.values())
     if total > 50 * 1024 * 1024:
-        r.warn(f"整包 {total/1024/1024:.1f}MB，超过默认 50MB 上限（可在创作者设置申请更大）")
+        r.warn(f"整包 {total/1024/1024:.1f}MB，超过默认 50MB 上限（可在创作者设置申请「大包体上传」，实际上限以发布页「包体大小」显示为准）")
 
     html = {p: t for p, t in texts.items() if p.lower().endswith((".html", ".htm"))}
     code = "\n".join(texts.values())
@@ -154,7 +185,9 @@ def check(path: str) -> Report:
         r.error("代码里调用了 Toy SDK，但没有任何 HTML 引入 " + SDK_SRC +
                 "；在入口 <head> 加 <script src=\"//" + SDK_SRC + "\"></script>")
     if sdk_tag:
-        r.info("已引入 Toy SDK" + (f"，检测到调用：{', '.join(used)}" if used else "（未检测到具体调用，压缩产物可能匹配不到）"))
+        # 压缩产物里 toy 常被改名（t.getCloudStorage(...)）：这份名单只用于提示，不参与上面的 ERROR 判断
+        seen = [m for m in SDK_METHODS if m in used or (m not in ("share", "navigate") and has_call(code, m))]
+        r.info("已引入 Toy SDK" + (f"，检测到调用：{', '.join(seen)}" if seen else "（未检测到具体调用，压缩产物可能匹配不到）"))
     if entry and sdk_tag and SDK_SRC not in texts.get(entry, ""):
         r.warn("SDK 没有在入口 index.html 里引入，确认每个用到 window.toy 的页面都引入了")
 
@@ -165,18 +198,32 @@ def check(path: str) -> Report:
         r.warn("调用 setContainerMode 但没有 onContainerChange：Promise 返回不代表切换生效，应先监听再切换并以状态为准")
     if (has_call(code, "requestCamera") or has_call(code, "requestMicrophone")) and not has_call(code, "stopMedia"):
         r.warn("申请了摄像头/麦克风但没看到 stopMedia：用完必须释放设备")
+    if not re.search(r"\bsafeArea\b", code):
+        r.warn("没看到读取 safeArea：2026-12-14 起新上传或更新的 Toy 使用新版详情页并强制安全区适配，"
+               "顶部内容或按钮可能被页面功能按钮挡住——用 getContainerState / onContainerChange 的 safeArea 留白")
     for m in INTERVAL_CALL.finditer(code):
-        r.warn(f"setInterval 附近调用了 {m.group(1)}：疑似轮询云存储/排行榜（全体玩家共享额度，易触发 307044）")
+        r.warn(f"setInterval 附近调用了 {m.group(1)}：疑似轮询有频率限制的接口（按 Toy 共享额度 + 按玩家单独上限，易触发 307044）")
         break
     for m in LOOP_CALL.finditer(code):
         r.warn(f"循环体内调用了 {m.group(1)}：应改成一次批量调用")
         break
-    # paid content via charge unlock (SDK 2026-11)
+    m = PROMISE_ALL_READS.search(code)
+    if m:
+        r.warn(f"Promise.all 里同时发了多个 {m.group(1)}：单个玩家同时发一批请求会被按玩家限流，改成一次调用带多个 key")
+    if has_call(code, "getRankInfo") and not has_call(code, "getRankList"):
+        r.warn("用了 getRankInfo 但没有 getRankList 降级：宿主页过旧时它会 reject unsupported（isSupport 仍可能为 true），捕获后改用 getRankList")
+    if re.search(r"tribeeId\s*:\s*[\"'`]", code):
+        r.warn("getTribeeMembership 的 tribeeId 传了字符串：必须是正整数（数字），字符串会本地抛 invalid_param")
+    if has_call(code, "getTribeeMembership"):
+        r.info("用了 getTribeeMembership：预览态不可用、单个 Toy 每天最多查 20 个不同小站、reject 不等于「不是站友」；结果可被篡改，只做体验分流")
+    if has_call(code, "getIdentityToken"):
+        r.info("用了 getIdentityToken：只有开通了「外部服务访问」能力权限的 Toy 可用，否则 reject unsupported；令牌要由后端验签，有效期内复用")
+    # paid content via charge unlock（2026-12-11 版文档：所有 Toy 可用，档位不设下限）
     if has_call(code, "getChargeUnlock") or has_call(code, "openChargePanel"):
         for m in re.finditer(r"minPrice\s*:\s*(\d+(?:\.\d+)?)", code):
             v = float(m.group(1))
-            if v < 1200:
-                r.warn(f"minPrice: {m.group(1)}：单位是「分」，且只有 ≥1200（12 元档）能解锁内容；传 12 会被当成 0.12 元、6 元档不支持解锁")
+            if v < 100 or v != int(v):
+                r.warn(f"minPrice: {m.group(1)}：单位是「分」的正整数（6 元 = 600，12 元 = 1200）；按元传会被当成不到 1 元的档位")
                 break
         if has_call(code, "openChargePanel") and not (has_call(code, "onChargeUnlockChange") or "visibilitychange" in code):
             r.warn("调用了 openChargePanel 但没有 onChargeUnlockChange / visibilitychange 重查：收银台拉起不等于付款，回到页面后要重新鉴权")
@@ -191,7 +238,7 @@ def check(path: str) -> Report:
     if has_call(code, "onPageClose") and not any(has_call(code, m) for m in ("setCloudStorage", "setSharedStorage")) and "visibilitychange" not in code:
         r.warn("只在 onPageClose 里收尾：它不保证送达，重要数据要在产生时或 visibilitychange 时就保存")
     if any(has_call(code, m) for m in RATE_LIMITED) and "307044" not in code:
-        r.warn("用了云存储/排行榜，但没看到对 307044（限流）的处理：catch 后应指数退避并提示玩家")
+        r.warn("用了有频率限制的接口（云存储 / 排行榜 / 充电档位 / 内容检测等），但没看到对 307044（限流）的处理：catch 后应指数退避并提示玩家")
     if "toyOpenId" in code and re.search(r"(gtag|_hmt|sensors|umeng|track|analytics)\s*[\.(]", code, re.I):
         r.warn("代码里同时出现 toyOpenId 和埋点调用：toyOpenId 不得写入埋点或公开日志，请人工确认")
     if LOCALSTORAGE.search(code) and not any(has_call(code, m) for m in ("setCloudStorage", "setSharedStorage")):
@@ -213,16 +260,23 @@ def check(path: str) -> Report:
             r.warn(f"{p}: 疑似广告 SDK（{ADS.search(t).group(0)}）——Toy 不得放广告/接广告联盟")
         if B23.search(t):
             r.warn(f"{p}: 使用了 b23.tv 短链——约一年后失效，会导致功能失效")
+        if BILI_SCHEME.search(t):
+            r.warn(f"{p}: 写了 bilibili:// 直链——2026-12-16 起被平台拦截，跳视频 / 空间等改用 toy.navigate")
+        req_hosts = sorted({m.group(1).lower() for m in EXT_REQUEST.finditer(t)
+                            if not STORE_ALLOWED_HOSTS.search(m.group(1).split(":")[0])})
+        if req_hosts:
+            r.warn(f"{p}: 向站外地址发请求 {req_hosts[:5]}——属于「外部服务访问」/「iframe 与外部请求」能力权限的范围，"
+                   "先在创作者设置申请；未开通时请求能否成功未核实")
         hosts = sorted({m.group(2).lower() for m in EXT_LINK.finditer(t)
                         if not STORE_ALLOWED_HOSTS.search(m.group(2).split(":")[0])})
         if hosts:
-            r.warn(f"{p}: 有跳转到站外域名的链接/跳转 {hosts[:5]}——Toy 不得跳站外，站内跳转用 toy.navigate")
+            r.warn(f"{p}: 有跳转到站外域名的链接/跳转 {hosts[:5]}——Toy 不得跳站外（2026-12-16 起平台直接拦截），站内跳转用 toy.navigate")
 
     for p, t in html.items():
         for m in IFRAME_SRC.finditer(t):
             src = m.group(1)
             if re.match(r"^(https?:)?//", src) and "player.bilibili.com" not in src:
-                r.warn(f"{p}: iframe 嵌入外部页面 {src[:80]}——Toy 不能通过 iframe 外链网页（B站播放器 player.bilibili.com 除外）")
+                r.warn(f"{p}: iframe 嵌入外部页面 {src[:80]}——Toy 不能通过 iframe 加载外部网页（2026-12-16 起平台直接拦截；B站播放器 player.bilibili.com 除外）")
         if FILE_INPUT.search(t):
             r.warn(f"{p}: 有文件上传 <input type=file>——用户上传图片等属于 UGC 红线，确认仅本地使用、不对他人展示")
     if any(INPUT_TAG.search(t) for t in html.values()) or re.search(r"createElement\(\s*[\"'](?:input|textarea)[\"']", code):
@@ -231,7 +285,7 @@ def check(path: str) -> Report:
                    "昵称不允许用户自建，用 getUserProfile 或系统随机/预置候选")
     if re.search(r"contenteditable|<canvas", code, re.I) and re.search(r"pointermove|touchmove|mousemove", code) \
             and re.search(r"toDataURL|toBlob", code):
-        r.info("像是有自由绘制并导出图片的功能：含自由绘制的 Toy 发布时需开启 --watermark，且绘制内容不要公开给他人")
+        r.info("像是有自由绘制并导出图片的功能：包含用户输入内容（含自由绘制）的 Toy 发布时需开启 --watermark，且绘制内容不要公开给他人")
     return r
 
 

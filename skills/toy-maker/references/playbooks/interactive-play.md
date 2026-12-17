@@ -20,7 +20,7 @@
 `getAuthorRelation` / `getVideoUserActions`（解锁部件）、`requestMicrophone`（声音玩具，用完 `stopMedia`）。
 
 ## 坑
-- **自由绘制、上传图片、拍照公开都是 UGC 红线**：作品只在本地展示/保存；含自由绘制必须开 `--watermark`。
+- **自由绘制、上传图片、拍照公开都是 UGC 红线**：作品只在本地展示/保存；包含用户输入内容（含自由绘制）的 Toy 发布时开 `--watermark`。
 - 作品内文字输入要过 `checkInputSafety`，或改成预置贴纸/文字。
 - 音乐/音效版权：用原创或已授权素材；虚拟歌手声库按其使用条款。
 - 产出图如果画进了外域图片（头像等）会污染 Canvas，导出失败。

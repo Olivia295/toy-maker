@@ -3,3 +3,6 @@
 release/
 __pycache__/
 .DS_Store
+
+# 宣传片和打包产物（体积大，不进仓库）
+promo/

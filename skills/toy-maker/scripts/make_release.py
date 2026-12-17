@@ -16,7 +16,7 @@
     发布信息.md               表单填写内容、三种网页上传步骤、CLI 命令、自查结果、文件清单
     manifest.json             同上的机器可读版本（含每个文件 sha256）
 
-所有产物只保留平台白名单后缀的文件（与发布页 FAQ 一致），被过滤的文件会列出来。零依赖。
+所有产物只保留平台白名单后缀的文件（与发布页常见问题一致，2026-12-16 核对），被过滤的文件会列出来。零依赖。
 平台协议要求开发者自行留存项目文件与备份，这个目录就是留档。
 """
 from __future__ import annotations
@@ -36,16 +36,19 @@ import zipfile
 from datetime import datetime
 
 ENTRY_LIMIT = 1024 * 1024
-# 发布页 FAQ「ZIP 包内可以包含哪些类型的文件？」的白名单（2026-10 版）
+# 发布页常见问题「ZIP 包内可以包含哪些类型的文件？」/ SDK 文档「构建与打包规范」的白名单（2026-12-16 核对）。
+# 官方名单里还有 .map，但同一份规范要求不要把 SourceMap 打进包，所以这里仍然排除。
 WHITELIST = {
-    ".html", ".htm", ".css", ".js", ".json", ".wasm",
-    ".data", ".md", ".csv", ".tsv",
-    ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".ico",
-    ".woff2", ".woff", ".ttf", ".eot",
+    ".html", ".htm", ".css", ".js", ".json", ".wasm", ".webmanifest",
+    ".txt", ".data", ".md", ".csv", ".tsv", ".xml", ".lrc", ".ini", ".pdf",
+    ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".avif", ".ico",
+    ".woff2", ".woff", ".ttf", ".eot", ".otf",
     ".mp3", ".wav", ".ogg", ".m4a",
-    ".mp4", ".webm",
-    ".atlas", ".ani", ".part", ".nani", ".unityweb",
+    ".mp4", ".webm", ".mov",
+    ".atlas", ".ani", ".part", ".nani", ".unityweb", ".pck", ".sog", ".bin", ".dat", ".glb", ".hdr",
+    ".cconb", ".skel", ".dbbin", ".resj", ".resjson", ".csf", ".mix", ".hva", ".vxl",
 }
+FILES_SOFT_LIMIT, FILES_HARD_LIMIT = 2000, 10000  # 官方：重度项目也应 ≤2,000；超过 10,000 个文件拒绝提交
 JUNK_DIRS = {"node_modules", ".git", "__MACOSX", ".svn", ".idea", ".vscode", ".toy-maker"}
 JUNK_FILES = {".DS_Store", "Thumbs.db", "toy.yaml"}
 SOURCE_SKIP = JUNK_DIRS | {"dist", "dist-toy", "build", "release", ".next", ".cache", "coverage"}
@@ -221,7 +224,7 @@ def main(argv=None) -> int:
     ap.add_argument("--summary", default="")
     ap.add_argument("--description", help="详细介绍（文本文件路径）")
     ap.add_argument("--activity", default="")
-    ap.add_argument("--watermark", action="store_true", help="含自由绘制/用户内容时开启访问者水印")
+    ap.add_argument("--watermark", action="store_true", help="包含用户输入内容（文字输入、自由绘制）时开启访问者水印")
     ap.add_argument("--app-only", action="store_true", help="仅允许在哔哩哔哩 App 内打开（CLI v0.8+；端外只显示引导页）")
     ap.add_argument("--theme", choices=["dark", "light"])
     ap.add_argument("--toy-id", help="已发布过就填 id，CLI 命令会生成 update 而不是 create")
@@ -247,7 +250,11 @@ def main(argv=None) -> int:
         warns.append(f"{len(dropped)} 个文件不在平台白名单里，已排除（发布时也会被过滤）：" + "、".join(dropped[:8])
                      + ("……" if len(dropped) > 8 else "") + "。如果页面依赖它们，请换成白名单格式")
     if any(f.endswith((".map",)) for f in dropped):
-        warns.append("source map（.map）已排除，正常现象")
+        warns.append("source map（.map）已排除，正常现象（官方要求不要把 SourceMap 打进包）")
+    if len(files) > FILES_HARD_LIMIT:
+        problems.append(f"包内有 {len(files)} 个文件，超过 {FILES_HARD_LIMIT} 个会被平台拒绝提交：小图合图集、零碎 JSON 合并、短音效做音频精灵")
+    elif len(files) > FILES_SOFT_LIMIT:
+        warns.append(f"包内有 {len(files)} 个文件：官方建议重度项目也不超过 {FILES_SOFT_LIMIT} 个，文件多会拖慢审核、上传和首屏")
     with open(os.path.join(root, "index.html"), encoding="utf-8", errors="replace") as f:
         entry_html = f.read()
     m = re.search(r"<title>(.*?)</title>", entry_html, re.S | re.I)
@@ -355,8 +362,10 @@ def main(argv=None) -> int:
           f"- **页面地址**：{slug}",
           f"- **分类**：{CATEGORIES.get(a.category, '（未指定）')}",
           f"- **发布方式**：{VIS[a.visibility]}（建议首发「链接访问」，用小号在 B站 App 实测后再改「所有人可见」）",
-          f"- **访问者水印**：{'开启' if a.watermark else '关闭'}（含自由绘制/用户内容的 Toy 必须开启）",
-          f"- **仅 App 内打开**：{'开启' if a.app_only else '关闭'}（付费内容等不想被端外访问时开启；只降低绕过风险，不是鉴权）",
+          f"- **访问者水印**：{'开启' if a.watermark else '关闭'}（包含用户输入内容的 Toy 请开启）",
+          f"- **仅 App 内打开**：{'开启' if a.app_only else '关闭'}（用到充电档位鉴权的作品建议开启；只降低绕过风险，不是鉴权）",
+          "- **支持边看边玩**：只能在网页发布表单里勾选（CLI 没有对应参数）；勾选后 Toy 会在视频播放页等位置以半屏打开，先做好半屏适配再勾",
+          "- **安全区**：2026-12-14 起新上传或更新的 Toy 使用新版详情页并强制安全区适配，提交前在 App 里确认顶部和底部没有被遮挡",
           f"- **参与活动**：{a.activity or '不参与'}",
           f"- **封面**：{assets.get('cover', {}).get('file', '（未提供）')}　**图标**：{assets.get('icon', {}).get('file', '（未提供）')}"]
     if a.summary:
