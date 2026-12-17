@@ -1,4 +1,4 @@
-// 来源：https://www.bilibili.com/toy/publish/sdk 「下载 toy.d.ts」（需登录有 Toy 权限的账号），下载于 2026-12-03。
+// 来源：https://www.bilibili.com/toy/publish/sdk 「下载 toy.d.ts」（需登录有 Toy 权限的账号），下载于 2026-12-16。
 // 版权归哔哩哔哩所有，原样收录供开发参考；以线上最新版本为准。
 /**
  * Toy JS SDK 类型声明（面向创作者）
@@ -24,8 +24,31 @@ declare namespace ToySDK {
   // 页面跳转
   // ---------------------------------------------------------------------------
 
-  /** 站内跳转的目标页面类型。 */
-  type NavigateType = 'video' | 'space' | 'search' | 'opus' | 'tribee' | 'toy' | 'topic'
+  /**
+   * 站内跳转的目标页面类型。
+   *
+   * `live` 起的 9 个类型是新增的，旧版 App 不识别时 SDK 会抛出 `unsupported`。
+   * 调用前可用 `isSupport('navigate.<type>')` 探测，例如 `isSupport('navigate.live')`。
+   */
+  type StationNavigateType =
+    | 'video' | 'space' | 'search' | 'opus' | 'tribee' | 'toy' | 'topic'
+    | 'live' | 'pgc' | 'article' | 'dynamic' | 'favorite' | 'audio' | 'cheese' | 'game' | 'manga'
+
+  /**
+   * 商业跳转的地址与归因参数由平台生成。传入纯数字字符串 `id`，并省略 `extra`。
+   * - shop：任意 B站小店的主账号 mid，可在「小店后台 → 店铺信息设置 → 店铺主账号」查看。
+   * - creative：任意创意的 ID，可在「创作中心 → 收益中心 → 创意企划」查看。
+   * - item：小店商品 ID。作者须在「创作中心 → 收益管理 → 悬赏带货」开通带货权限，
+   *   且商品属于其关联小店（包括主账号、官方号、授权号、子账号）。
+   *
+   * App 内的 `item` 跳转需要 9.22.0 或以上版本。入口调用失败时请提示用户：
+   * 「请检查当前哔哩哔哩APP是否已更新至9.22.0及以上版本，请更新后重试」。
+   * 商品未满足带货权限或小店关联要求时，交易落地页会展示失败原因，请在开发时实际验证。
+   * 旧版客户端不识别商业跳转类型时，SDK 会抛出 `unsupported`。
+   */
+  type CommercialNavigateType = 'shop' | 'creative' | 'item'
+
+  type NavigateType = StationNavigateType | CommercialNavigateType
 
   interface NavigateReq {
     /** 目标页面类型。 */
@@ -38,9 +61,28 @@ declare namespace ToySDK {
      * - opus: 图文 / 动态 id
      * - tribee: 小站 id
      * - toy: toy id
+     * - topic: 话题 topic_id
+     * - live: 直播间号 room_id
+     * - pgc: 番剧 / 影视，`ss` + season_id（如 `ss28747`）或 `ep` + ep_id
+     * - article: 专栏文章 cvid（纯数字，不带 `cv`）
+     * - dynamic: 动态 id（转发、视频、纯文字等任意动态）
+     * - favorite: 收藏夹 media_id
+     * - audio: 音频 au 号（纯数字，不带 `au`）
+     * - cheese: 课堂，`ss` + season_id 或 `ep` + ep_id
+     * - game: 游戏 game_base_id
+     * - manga: 漫画 comic_id（纯数字，不带 `mc`）
+     * - shop: 小店主账号 mid
+     * - creative: 创意 ID
+     * - item: 小店商品 ID
+     *
+     * 商业 ID 与 live / article / dynamic / favorite / audio / game / manga 的 ID 须为 1 到 20 位纯数字字符串，
+     * pgc / cheese 须为 `ss` 或 `ep` 加 1 到 20 位数字，否则会抛出 `invalid_param`。
      */
     id: string
-    /** 额外查询参数，拼接到目标 URL 上透传给目标页面。 */
+    /**
+     * 站内跳转可透传额外查询参数。来源归因参数（`from_spmid`、`spm_id_from`）由平台注入，
+     * 在 `extra` 里传同名键会被丢弃。商业跳转请省略此字段，传入非空对象会抛出 `invalid_param`。
+     */
     extra?: Record<string, string>
   }
 
@@ -262,8 +304,45 @@ declare namespace ToySDK {
     avatar: string
     /** 昵称。 */
     nickname: string
+    /**
+     * B站主站账号等级，0–6（LV0–LV6）。可用于实现「LV2 及以上才能玩」这类门槛，门槛由 Toy 自行判断与提示，平台不拦截。
+     * 用 `isSupport('getUserProfile.level')` 探测：为 false（老版本 SDK）或字段缺失时，表示拿不到等级，请按「无法判断」降级，不要当作 LV0。
+     */
+    level?: number
     /** 当前登录用户在当前 Toy 内的稳定假名标识，不是鉴权凭证；功能未启用时可能不返回。 */
     toyOpenId?: string
+  }
+
+  // ---------------------------------------------------------------------------
+  // 小站站友
+  // ---------------------------------------------------------------------------
+
+  interface TribeeMembershipReq {
+    /**
+     * 小站 ID：小站首页 `https://www.bilibili.com/bubble/home/{id}` 里的数字，写死在代码或配置里即可，
+     * 平台不做登记。必须是正整数（字符串 `'86'` 会本地抛 `invalid_param`）。填错的 ID 返回 `station_unavailable`。
+     */
+    tribeeId: number
+  }
+
+  /**
+   * - `member`：当前用户是该站站友（含站长、管理员）
+   * - `not_member`：已登录，但不是该站站友（含已退出、被移出）
+   * - `anonymous`：未登录
+   * - `station_unavailable`：小站不存在、已解散或当前不可访问
+   */
+  type TribeeMembershipStatus = 'member' | 'not_member' | 'anonymous' | 'station_unavailable'
+
+  interface TribeeMembershipResp {
+    status: TribeeMembershipStatus
+  }
+
+  /** `getIdentityToken` 的返回：平台签名的短期身份令牌。 */
+  interface IdentityTokenResp {
+    /** JWT（ES256）字符串，原样发给 Toy 自己的服务端验证。 */
+    token: string
+    /** 过期时间，unix 秒。 */
+    expiresAt: number
   }
 
   // ---------------------------------------------------------------------------
@@ -560,7 +639,7 @@ declare namespace ToySDK {
     /**
      * `ok` 之外的状态都**不是**「未解锁」：`unavailable` 是没查成（充电侧抖动），
      * `unauthorized` 是未登录，`denied` 是用户未同意读取互动关系，
-     * `unsupported` 是该 Toy 未开通本能力或当前环境（预览态、旧客户端）不支持。
+     * `unsupported` 是当前环境（预览态、外部手机浏览器、旧客户端或非 shell 渲染模式）不支持。
      */
     status: ToyDataStatus
     /** `status` 非 `ok` 时缺省。 */
@@ -745,6 +824,19 @@ declare namespace ToySDK {
     avatar: string
   }
 
+  /** `getRankInfo` 的返回：榜单 + 参与人数。 */
+  interface RankInfoResp {
+    /**
+     * 参与人数，即当期榜的去重参与人数：同一用户只算一次；游客不计入；
+     * 被作者处置或玩家自己 `clearScore` 清除的成绩不计入；
+     * 日 / 周 / 月榜按北京时间切期，新周期从 0 计，总榜 `all` 累计；空榜为 0。
+     * 与 `limit` 无关，不受前 100 名限制，可大于 `list.length`。
+     */
+    total: number
+    /** 与同参数调用 `getRankList` 的结果一致。 */
+    list: RankItem[]
+  }
+
   interface MyRankReq {
     /** 榜位，固定 1 / 2 / 3，不传默认 1。 */
     board?: number
@@ -759,6 +851,14 @@ declare namespace ToySDK {
     rank: number
     /** 我的历史最高分；未上榜为 0。 */
     score: number
+  }
+
+  interface ClearScoreReq {
+    /**
+     * 要清除的榜位，可一次传多个（如 `[1, 3]`），每个固定 1 ~ 5；
+     * 不传或空数组按榜位 1，重复值自动去重，任一非法本地抛错。
+     */
+    boards?: number[]
   }
 
   // ---------------------------------------------------------------------------
@@ -825,6 +925,7 @@ declare namespace ToySDK {
      *
      * 必须在用户手势事件（如 click）中调用：SDK 会检查 `navigator.userActivation`，
      * 无有效用户激活时抛错。端内为原生跳转，端外新开标签页。
+     * 商品跳转返回成功表示已发起跳转，商品资格校验结果由交易落地页展示。
      */
     navigate(req: NavigateReq): Promise<void>
 
@@ -885,12 +986,49 @@ declare namespace ToySDK {
     closeBrowser(): Promise<void>
 
     /**
-     * 获取当前登录用户的头像、昵称与当前 Toy 内的稳定假名标识。
+     * 获取当前登录用户的头像、昵称、主站账号等级（`level`，0–6）与当前 Toy 内的稳定假名标识。
      *
-     * OpenID 模式启用后，已有未过期的 profile v1/v2 授权会直接复用，不重复弹窗；没有有效授权时，首次调用需由用户手势触发，并由平台展示“获取你的昵称、头像和当前 Toy 内用户标识”固定的用户数据确认弹窗（Toy 不能自定义弹窗内容），接受后写入 v2 授权。模式关闭时省略 toyOpenId。
-     * 用户拒绝、未登录或在外部手机浏览器中调用时 Promise reject（外部浏览器会先引导打开 B站 App）。用户资料确认统一使用正文“你的 B站昵称、头像和仅用于当前 Toy 的用户标识，将用于当前 Toy 内展示和关联数据；不会向 Toy 提供你的 UID，也不能用于跨 Toy 识别。”，不区分 v1/v2 文案配置。`toyOpenId` 仅用于当前 Toy 内关联用户，不得写入埋点或公开日志。
+     * 等级门槛示例：`const { level } = await toy.getUserProfile()` 后，`level === undefined` 按「拿不到等级」处理，`level < 2` 时提示需要 LV2。
+     * 已授权过 getUserProfile 的用户不会因为新增 level 重新弹窗。
+     * Web 端降级与本方法其他字段一致：站内已登录正常返回；未登录 reject `not_logged_in`；外部手机浏览器先引导打开 B站 App 再 reject `unsupported`。
+     *
+     * OpenID 模式启用后，已有未过期的 profile v1/v2 授权会直接复用，不重复弹窗；没有有效授权时，首次调用需由用户手势触发，并由平台展示“获取你的昵称、头像、账号等级和当前 Toy 内用户标识”固定的用户数据确认弹窗（Toy 不能自定义弹窗内容），接受后写入 v2 授权。模式关闭时省略 toyOpenId。
+     * 用户拒绝、未登录或在外部手机浏览器中调用时 Promise reject（外部浏览器会先引导打开 B站 App）。用户资料确认统一使用正文“你的 B站昵称、头像、账号等级和仅用于当前 Toy 的用户标识，将用于当前 Toy 内展示、关联数据和判断玩法条件；不会向 Toy 提供你的 UID，也不能用于跨 Toy 识别。”，不区分 v1/v2 文案配置。`toyOpenId` 仅用于当前 Toy 内关联用户，不得写入埋点或公开日志。
      */
     getUserProfile(): Promise<UserProfileResp>
+
+    /**
+     * 获取当前登录用户在当前 Toy 内的身份令牌，供 Toy 自建的服务端（联机、第三方服务）确认「这个请求确实来自这个用户」。
+     * `toyOpenId` 是公开的稳定标识，别人也能看到；只凭 `toyOpenId` 不能证明身份，要用本令牌。
+     *
+     * 仅已开通「外部服务访问」能力的 Toy 可用，否则 reject 为 `unsupported`（`isSupport('getIdentityToken')` 只表示 SDK 有此能力）。
+     * 用户数据确认与 `getUserProfile` 共用同一份：已确认过不再弹窗；未确认时首次调用需由用户手势触发并弹出同一个确认框。
+     * 用户拒绝 reject 为 `user_denied`，未登录 `not_logged_in`，外部手机浏览器 `unsupported`（先引导打开 B站 App）。
+     *
+     * 令牌是平台签名的 JWT（ES256），Toy 的服务端二选一验证：
+     * 1. **本地验签（推荐）**：用任意 JWT 库加载公钥 `https://api.bilibili.com/x/toy/open/identity/jwks`（标准 JWKS，可缓存 5 分钟，按令牌头部 `kid` 选公钥），校验 `alg=ES256`、`iss=https://api.bilibili.com/x/toy`、`aud=toy:<你的 Toy ID>`、`exp` 未过期。通过后 `sub` 就是该用户的 `toyOpenId`。
+     * 2. **回源验证**：`GET https://api.bilibili.com/x/toy/open/identity/verify?id=<Toy ID>&token=<令牌>`，不需要 B站登录态。`data.valid` 为 `true` 时同时返回 `toy_open_id`、`toy_id`、`issued_at`、`expires_at`、`jti`；伪造、篡改、过期或属于其他 Toy 的令牌一律只返回 `valid: false`。按来源 IP 与 Toy 限流，量大请用本地验签。
+     * 
+     * 令牌默认 10 分钟有效，过期后再调一次 `getIdentityToken` 即可。防重放：每个令牌的 `jti` 唯一，服务端可在有效期内记录已用过的 `jti` 拒绝重复提交。不要把只在客户端解析、未经服务端验证的令牌当作可信身份。
+     */
+    getIdentityToken(): Promise<IdentityTokenResp>
+
+    /**
+     * 判断当前访问用户是不是指定小站的站友，用于「仅站友可玩」「站友专属内容 / 加成」。
+     * 只能查当前用户自己；不返回 UID、站友编号、加入时间、小站名称等任何其他信息。
+     * 不弹用户数据确认框，未登录返回 `anonymous`，不 reject。
+     *
+     * 典型处理：`member` 放行或展示专属内容；`not_member` 展示加入引导（`navigate({ type: 'tribee', id })`
+     * 跳小站首页）；`anonymous` 引导登录；`station_unavailable` 按公开内容降级。
+     * 服务多个小站时对每个站各调一次，任一为 `member` 即视为站友。
+     *
+     * 限制：单个 Toy 每天（北京时间）最多查询 20 个不同小站，同一小站重复查询不额外计数；
+     * 超出、调用过于频繁（307044）或平台暂时查不到时 reject 为 `http_error`，
+     * **不要**把 reject 当成「不是站友」，建议提示稍后再试。预览态 reject 为 `unsupported`。
+     *
+     * 结果只用于页面内的体验分流：页面里的返回值可以被篡改，**不要仅凭它发放实物或虚拟权益**。
+     */
+    getTribeeMembership(req: TribeeMembershipReq): Promise<TribeeMembershipResp>
 
     /**
      * 获取当前 Toy 作者的公开资料、账号统计、稿件数、充电聚合与粉丝勋章配置。
@@ -943,8 +1081,10 @@ declare namespace ToySDK {
      * 平台随即关闭当前 Toy。用户在年报主活动里已同意过的，不再弹窗。
      *
      * 失败时 Promise reject，可按 `error.type` 区分：`not_logged_in` 未登录；`user_denied` 用户拒绝授权；`age_restricted`
-     * 当前用户已实名且未满 14 周岁，平台不提供年报数据；`unsupported` 当前环境不支持（预览态、
-     * 外部手机浏览器）；`invalid_param` 期数格式错误；`http_error` 数据暂不可用，请展示兜底内容。
+     * 当前用户已实名且未满 14 周岁，平台不提供年报数据；`no_annual_data` 暂无年度数据
+     * （平台兜底年报 Toy 中当前用户今年没有年度挚爱，或当前用户与年报对象之间没有数据，作者看自己的 Toy 同样按普通用户处理，
+     * 可按 Toy 类型展示不同提示）；`annual_report_offline` 该期年报已下线；`unsupported` 当前环境不支持（预览态、
+     * 外部手机浏览器）；`invalid_param` 期数格式错误；`http_error` 服务暂不可用，请展示兜底内容。
      *
      * 年度数据条目较多，可能存在一个用户部分条目数据为空的情况（可空字段为 `null`、数字为 `0`、
      * `hot_arch_list` 为空数组），请提前准备兜底体验。
@@ -955,6 +1095,45 @@ declare namespace ToySDK {
      */
     getAnnualReport(req: AnnualReportReq): Promise<AnnualReport>
 
+    /**
+     * 判断当前访问用户对当前 Toy 作者的包月充电档位是否达到 `minPrice`（单位：分）。
+     *
+     * 所有 Toy 直接可用，无需开通白名单；预览态恒返回 `status: 'unsupported'`。
+     *
+     * **门槛口径**：`minPrice` 由你定，传多少就要求用户充到那一档；档位不设下限，
+     * 6 元档（`600`）同样能解锁内容。
+     * 只有 `status === 'ok'` 时才能读 `data.unlocked`，其余状态一律按未解锁展示
+     * 并提示稍后再试，不要放行付费内容。
+     */
+    getChargeUnlock(req: ChargeUnlockReq): Promise<ChargeUnlockResp>
+
+    /**
+     * 拉起当前 Toy 作者的包月充电收银台，默认选中 `minPrice` 档位（单位：分）。
+     *
+     * **必须在用户手势事件（如 click）的同一个事件里调用**，否则抛 `unsupported`
+     * 或被浏览器拦成弹窗。收银台地址由平台生成，Toy 不能自带 URL。
+     *
+     * resolve 只代表「已拉起」，**不是支付成功回执**，也不带回订单信息。
+     * 用户付款后回到 Toy 页面由 `onChargeUnlockChange` 自动确认（也可自己再调一次
+     * `getChargeUnlock`）。
+     */
+    openChargePanel(req: OpenChargePanelReq): Promise<void>
+
+    /**
+     * 订阅「充电档位鉴权结果发生变化」，返回取消订阅函数。
+     *
+     * 页面重新可见（Web 从收银台标签页切回、App 从收银台页返回）时，SDK 自动按
+     * **上次 `getChargeUnlock` 的 `minPrice`** 重查一次：`status` 变化，或
+     * `status === 'ok'` 时 `unlocked` 翻转，才回调。上游查询失败不回调 ——
+     * 不把一次抖动当成「未解锁」。
+     *
+     * 收到回调请**只改 UI，不要整页刷新**：`location.reload()` 会把作品的内存态
+     * （读到第几页、已选分支）清零，读者会被丢回第一页。需要跨刷新保进度请用
+     * `setCloudStorage`/`getCloudStorage` 或 localStorage。
+     *
+     * 前提是页面内已有一次成功的 `getChargeUnlock`（它提供门槛金额与比较基线）。
+     */
+    onChargeUnlockChange(listener: (result: ChargeUnlockResp) => void): () => void
 
     /**
      * 读取云存储。不传或传空数组读取当前用户在该 Toy 下的全部数据；
@@ -1082,8 +1261,25 @@ declare namespace ToySDK {
      */
     getRankList(req?: RankListReq): Promise<RankItem[]>
 
+    /**
+     * 读取榜单并返回参与人数，游客可读。参数与 `getRankList` 相同，
+     * `list` 与同参数 `getRankList` 的结果一致，`total` 为当期榜去重参与人数（见 `RankInfoResp.total`）。
+     * 只需要榜单时用 `getRankList` 即可。宿主页版本过旧不支持时 reject，`type` 为 `unsupported`；
+     * 此时 `isSupport('getRankInfo')` 仍可能返回 true（能力由 SDK 声明，宿主页版本只在调用时才能判断），
+     * 需要降级的作品应捕获 `unsupported` 后改用 `getRankList`。
+     */
+    getRankInfo(req?: RankListReq): Promise<RankInfoResp>
+
     /** 查询我在指定榜单的排名。需用户已登录；是否上榜必须用 `ranked` 判断。 */
     getMyRank(req?: MyRankReq): Promise<MyRankResp>
+
+    /**
+     * 清除当前登录用户本人在指定榜位的成绩（总 / 月 / 周 / 日榜一并清除）。需用户已登录。
+     * 用于 Toy 依据自己的数据判定该玩家分数不合理时撤销其成绩；只能清本人，不能指定他人。
+     * 成功无返回内容（未上榜或重复清除也是成功）；清除失败时 Promise reject。
+     * 清除后玩家仍可重新提交。
+     */
+    clearScore(req?: ClearScoreReq): Promise<void>
 
     /**
      * 检测玩家输入的文本是否可以展示，用于昵称、留言、涂鸦标题这类会被其他
