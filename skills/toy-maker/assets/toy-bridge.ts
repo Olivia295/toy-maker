@@ -14,7 +14,8 @@
  *
  * URL 开关：?toymock=1 强制 mock；?toymock=0 禁止 mock（用来验证 SDK 缺失时的降级路径）。
  * mock 专用：?toycharge=600 模拟已充电到 6 元档（单位分）；?toytribee=member 模拟小站站友。
- * 对应 SDK 文档 2026-12-11 版（toy.d.ts 下载于 2026-12-16）。
+ * ?toyllm=<llmCode> 模拟 llmChat 失败，如 up_quota_exceeded。
+ * 对应 SDK 文档 2026-12-23 版（toy.d.ts 下载于 2026-12-25）。
  * 按需删减，不用的能力别留着。
  */
 
@@ -210,14 +211,22 @@ export interface RankInfo {
   list: ToySDK.RankItem[]
 }
 
-export function submitScore(score: number, board = 1) {
-  return withBackoff(() => toy().submitScore({ board, score: Math.round(score) }))
+/**
+ * scoreNote：达成说明（角色 / 流派 / 阵容），所有玩家可见，含玩家输入时先过 checkInputSafety。
+ * 超过 200 个码点 SDK 会让整次提交失败，这里先截断保住分数；自编码 JSON 请自己控制长度。
+ * 榜单有约 3–5 秒缓存：结算后直接展示返回值，不要马上重拉榜单。
+ */
+export function submitScore(score: number, board = 1, scoreNote?: string) {
+  const req: ToySDK.SubmitScoreReq = { board, score: Math.round(score) }
+  if (scoreNote) req.scoreNote = Array.from(scoreNote).slice(0, 200).join('')
+  return withBackoff(() => toy().submitScore(req))
 }
 
-export function getRankList(board = 1, period: ToySDK.RankPeriod = 'all', limit = 50, refresh = false) {
-  const key = `${board}:${period}:${limit}`
+/** withScoreNote 为 true 时每条带 scoreNote（可能是空串），只在要展示说明时传。 */
+export function getRankList(board = 1, period: ToySDK.RankPeriod = 'all', limit = 50, refresh = false, withScoreNote = false) {
+  const key = `${board}:${period}:${limit}:${withScoreNote}`
   if (refresh || !rankCache.has(key)) {
-    const p = withBackoff(() => toy().getRankList({ board, period, limit }))
+    const p = withBackoff(() => toy().getRankList({ board, period, limit, withScoreNote }))
     p.catch(() => rankCache.delete(key))
     rankCache.set(key, p)
   }
@@ -225,14 +234,14 @@ export function getRankList(board = 1, period: ToySDK.RankPeriod = 'all', limit 
 }
 
 /** 榜单 + 参与人数（游客可读）。宿主页过旧时 SDK 会 reject unsupported（isSupport 仍可能为 true），这里自动降级成 getRankList。 */
-export function getRankInfo(board = 1, period: ToySDK.RankPeriod = 'all', limit = 50, refresh = false): Promise<RankInfo> {
-  const key = `${board}:${period}:${limit}`
+export function getRankInfo(board = 1, period: ToySDK.RankPeriod = 'all', limit = 50, refresh = false, withScoreNote = false): Promise<RankInfo> {
+  const key = `${board}:${period}:${limit}:${withScoreNote}`
   if (refresh || !rankInfoCache.has(key)) {
-    const fallback = async (): Promise<RankInfo> => ({ total: null, list: await getRankList(board, period, limit, refresh) })
+    const fallback = async (): Promise<RankInfo> => ({ total: null, list: await getRankList(board, period, limit, refresh, withScoreNote) })
     const p: Promise<RankInfo> =
       typeof toy().getRankInfo !== 'function'
         ? fallback()
-        : withBackoff(() => toy().getRankInfo({ board, period, limit })).then(
+        : withBackoff(() => toy().getRankInfo({ board, period, limit, withScoreNote })).then(
             (r) => ({ total: r.total, list: r.list }),
             (err) => {
               if ((err as { type?: string } | null)?.type !== 'unsupported') throw err
@@ -406,6 +415,42 @@ export async function getIdentityToken(): Promise<string> {
 }
 
 // ---------------------------------------------------------------------------
+// AI 对话（llmChat）
+// ---------------------------------------------------------------------------
+
+export type LlmResult =
+  | { ok: true; content: string; truncated: boolean }
+  | { ok: false; code: ToySDK.LlmErrorCode | 'unsupported' | 'unknown'; message: string }
+
+/** 裁到 50 条、20000 字符以内：保留所有 system，从最旧的对话开始丢，最后一条永远保留。 */
+function trimMessages(messages: ToySDK.LlmMessage[]): ToySDK.LlmMessage[] {
+  const system = messages.filter((m) => m.role === 'system')
+  const chat = messages.filter((m) => m.role !== 'system')
+  const size = () => [...system, ...chat].reduce((n, m) => n + m.content.length, 0)
+  while (chat.length > 1 && (system.length + chat.length > 50 || size() > 20000)) chat.shift()
+  return [...system, ...chat]
+}
+
+/**
+ * 调一次大模型，不抛错，失败返回 { ok: false, code, message }，message 可直接给玩家看。
+ * 要作者在发布后台「AI 接口」为本 Toy 打开开关、玩家已登录；预览页不可用。不自动重试（每次都计次数和费用）。
+ * 模型输出不经平台审核：必须带 system 约束，渲染用 textContent。
+ */
+export async function askLlm(
+  messages: ToySDK.LlmMessage[],
+  opts: { maxTokens?: number; temperature?: number } = {},
+): Promise<LlmResult> {
+  if (!(await supports('llmChat'))) return { ok: false, code: 'unsupported', message: '当前环境暂不支持 AI 对话' }
+  try {
+    const r = await toy().llmChat({ messages: trimMessages(messages), ...opts })
+    return { ok: true, content: r.content, truncated: r.finishReason === 'length' }
+  } catch (err) {
+    const e = err as Partial<ToySDK.LlmError> | null
+    return { ok: false, code: e?.llmCode ?? 'unknown', message: (e?.llmCode && e.message) || 'AI 暂时不可用，稍后再试' }
+  }
+}
+
+// ---------------------------------------------------------------------------
 // 本地 mock：只求「能跑」，行为近似 Web 端（App 专属能力 isSupport=false）
 // ---------------------------------------------------------------------------
 
@@ -421,9 +466,9 @@ function createMockToy(): ToySDK.Toy {
     'getContainerState', 'setContainerMode', 'onPlayerChange', 'getPlayerState', 'setPlayerState', 'onPageClose'])
   const unsupported = (name: string) => () => Promise.reject(Object.assign(new Error(`[ToySDK] mock: ${name} unsupported`), { type: 'unsupported' }))
   const scores = (board: number): Record<string, number> => safeParse(ls.get(`rank${board}`)) ?? {}
-  const rankList = (board: number) => {
+  const rankList = (board: number, withNote = false) => {
     const s = scores(board)
-    return s.me === undefined ? [] : [{ rank: 1, score: s.me, nickname: '本地玩家', avatar: '' }]
+    return s.me === undefined ? [] : [{ rank: 1, score: s.me, nickname: '本地玩家', avatar: '', scoreNote: withNote ? (ls.get(`note${board}`) ?? '') : '' }]
   }
   // 充电：?toycharge=<分> 或点一次充电按钮（openChargePanel）即视为已充到该档；清 localStorage 的 toy-mock:charge 复位
   const chargedTier = () => Math.max(Number(query.get('toycharge')) || 0, Number(ls.get('charge')) || 0)
@@ -480,23 +525,36 @@ function createMockToy(): ToySDK.Toy {
     getSharedStorage: async () => ({}),
     setSharedStorage: async () => {},
     removeSharedStorage: async () => {},
-    submitScore: async ({ board = 1, score }: { board?: number; score: number }) => {
+    submitScore: async ({ board = 1, score, scoreNote = '' }: ToySDK.SubmitScoreReq) => {
+      if (Array.from(scoreNote).length > 200) {
+        throw Object.assign(new Error('[ToySDK] mock: scoreNote 超过 200 个字符'), { type: 'invalid_param' })
+      }
       const s = scores(board)
+      if (s.me === undefined || score > s.me) ls.set(`note${board}`, scoreNote) // 刷新纪录才更新说明，没带则置空
       s.me = Math.max(s.me ?? -Infinity, score)
       ls.set(`rank${board}`, JSON.stringify(s))
       return { score: s.me }
     },
-    getRankList: async ({ board = 1 }: { board?: number } = {}) => rankList(board),
-    getRankInfo: async ({ board = 1 }: { board?: number } = {}) => {
-      const list = rankList(board)
+    getRankList: async ({ board = 1, withScoreNote }: { board?: number; withScoreNote?: boolean } = {}) => rankList(board, withScoreNote),
+    getRankInfo: async ({ board = 1, withScoreNote }: { board?: number; withScoreNote?: boolean } = {}) => {
+      const list = rankList(board, withScoreNote)
       return { total: list.length, list }
     },
     clearScore: async ({ boards }: { boards?: number[] } = {}) => {
-      for (const b of boards && boards.length ? boards : [1]) ls.del(`rank${b}`)
+      for (const b of boards && boards.length ? boards : [1]) {
+        ls.del(`rank${b}`)
+        ls.del(`note${b}`)
+      }
     },
-    getMyRank: async ({ board = 1 }: { board?: number } = {}) => {
-      const s = scores(board)
-      return s.me === undefined ? { ranked: false, rank: 0, score: 0 } : { ranked: true, rank: 1, score: s.me }
+    getMyRank: async ({ board = 1, withScoreNote }: { board?: number; withScoreNote?: boolean } = {}) => {
+      const [me] = rankList(board, withScoreNote)
+      return me ? { ranked: true, rank: 1, score: me.score, scoreNote: me.scoreNote } : { ranked: false, rank: 0, score: 0, scoreNote: '' }
+    },
+    llmChat: async ({ messages }: ToySDK.LlmChatReq) => {
+      const llmCode = query.get('toyllm')
+      if (llmCode) throw Object.assign(new Error(`（mock）AI 调用失败：${llmCode}`), { name: 'LlmError', type: 'llm_error', llmCode })
+      const last = messages[messages.length - 1]?.content ?? ''
+      return { content: `（mock 回复）你说的是：${last.slice(0, 50)}`, finishReason: 'stop', usage: { inputTokens: 0, outputTokens: 0 } }
     },
     checkInputSafety: async () => ({ status: 'ok', passed: true }),
     requestCamera: (o?: MediaStreamConstraints['video']) => navigator.mediaDevices.getUserMedia({ video: o ?? true }),

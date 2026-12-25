@@ -17,7 +17,7 @@
 
 ## 推荐 SDK
 `saveImageToAlbum` / `getQrCode` / `share`、`getUserProfile`（结果里出现自己的昵称最好笑）、
-`setCloudStorage`（每日结果、收集图鉴）、`navigate`（跳梗出处视频）。
+`setCloudStorage`（每日结果、收集图鉴）、`navigate`（跳梗出处视频）、`llmChat`（AI 生成段子或点评，要有预置内容兜底，见 recipes §22）。
 
 ## 坑
 - 梗涉及真人（UP 主、主播、明星）要尊重本人，避免侮辱、造谣、引战；涉政涉黄一律不碰。

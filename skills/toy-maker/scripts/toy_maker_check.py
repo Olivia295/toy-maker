@@ -10,7 +10,7 @@
 级别：ERROR = 发不出去或几乎必然出问题；WARN = 需要人看一眼（静态匹配，压缩产物里可能误判）。
 退出码：有 ERROR 为 1，否则 0。零依赖。
 
-规则对应：SDK 文档 2026-12-11 版、官方 12.16 更新日志、发布页常见问题与开发最佳实践（2026-12-16 核对）。
+规则对应：SDK 文档 2026-12-23 版（2026-12-25 核对）、官方 12.16 更新日志、发布页常见问题与开发最佳实践（2026-12-16 核对）。
 """
 from __future__ import annotations
 
@@ -47,7 +47,7 @@ SDK_METHODS = ("isSupport navigate saveImageToAlbum saveMediaToAlbum share getQr
                "submitScore getRankList getRankInfo getMyRank clearScore requestCamera requestMicrophone stopMedia "
                "onContainerChange getContainerState setContainerMode checkInputSafety "
                "sharePicture getAuthorVideoRange getAnnualReport getChargeUnlock openChargePanel onChargeUnlockChange "
-               "onPlayerChange getPlayerState setPlayerState onPageClose").split()
+               "onPlayerChange getPlayerState setPlayerState onPageClose llmChat").split()
 APP_ONLY = ["saveImageToAlbum", "saveMediaToAlbum", "share", "sharePicture", "closeBrowser", "onContainerChange",
             "getContainerState", "setContainerMode", "onPlayerChange", "getPlayerState", "setPlayerState", "onPageClose"]
 # 能批量 / 该缓存的存储与榜单接口：出现在循环里多半是写法问题
@@ -68,6 +68,14 @@ BILI_SCHEME = re.compile(r"bilibili://[A-Za-z]")
 EXT_REQUEST = re.compile(r"""(?:\bfetch\(\s*|new\s+(?:WebSocket|EventSource)\(\s*|\.open\(\s*["'][A-Z]+["']\s*,\s*)["'`](?:https?|wss?)://([^/"'`\s?#$]+)""")
 STORE_ALLOWED_HOSTS = re.compile(r"(?:^|\.)(?:bilibili\.com|biligame\.com|hdslb\.com|bilivideo\.com|"
                                  r"biliapi\.net|w3\.org|schema\.org|example\.com)$", re.I)
+# SDK 文档「构建与打包规范」：接口请求 / 脚本 / 样式 / 字体放行的公共前端库 CDN（图片、音视频不放行）
+PUBLIC_CDN = set("""cdn.jsdelivr.net fastly.jsdelivr.net gcore.jsdelivr.net unpkg.com cdnjs.cloudflare.com cdn.tailwindcss.com
+cdn.bootcdn.net cdn.staticfile.org cdn.staticfile.net lib.baomitu.com npm.elemecdn.com registry.npmmirror.com esm.sh
+cdn.skypack.dev ajax.googleapis.com code.jquery.com cdn.bootcss.com at.alicdn.com fonts.googleapis.com""".split())
+EXT_MEDIA = re.compile(r"""(?:<(?:img|audio|video|source)\b[^>]*?\ssrc\s*=\s*["']?|new\s+Audio\(\s*["'`]|"""
+                       r"""url\(\s*["']?(?=[^)"']*\.(?:png|jpe?g|gif|webp|avif|svg)\b))(?:https?:)?//([^/"'`\s?#)>$]+)""", re.I)
+ICE_SERVER = re.compile(r"""["'`](?:stuns?|turns?):([^"'`:?\s]+)""", re.I)
+LLM_KEY = re.compile(r"""["'`](sk-[A-Za-z0-9_-]{20,})["'`]""")
 EXT_LINK = re.compile(r"""(?:href\s*=\s*["']|window\.open\(\s*["']|location(?:\.href)?\s*=\s*["'])(https?:)?//([^/"'\s?#]+)""", re.I)
 IFRAME_SRC = re.compile(r"""<iframe[^>]*\ssrc\s*=\s*["']([^"']+)["']""", re.I)
 INPUT_TAG = re.compile(r"<(?:textarea)\b|<input\b(?![^>]*type\s*=\s*[\"']?(?:button|submit|checkbox|radio|range|hidden|file|color|reset|image)\b)", re.I)
@@ -162,7 +170,7 @@ def check(path: str) -> Report:
         if ext not in WHITELIST_EXT and os.path.basename(p) not in IGNORED_NAMES:
             r.warn(f"{p}: 后缀 {ext or '（无）'} 不在平台白名单里，发布时会被过滤；页面若依赖它（如 .gltf/.fnt/.ktx2/.mjs、无后缀文件），换成白名单格式（如 .glb/.json/.data/.js）或改名")
         if ext == ".mp4":
-            r.warn(f"{p}: 包含 .mp4（Unity 项目带视频常导致黑屏；视频过大也占包体），考虑改 CDN 加载或移除")
+            r.warn(f"{p}: 包含 .mp4（Unity 项目带视频常导致黑屏；视频过大也占包体），确认能播放，否则移除；公共 CDN 上的视频会被 CSP 拦截，不能靠换 CDN 解决")
         if UNITY_COMPRESSED.search(p):
             r.warn(f"{p}: Unity 压缩构建产物，官方 FAQ 指出开启压缩是黑屏常见原因，建议构建时关闭压缩")
         if ext in TEXT_EXT:
@@ -231,6 +239,17 @@ def check(path: str) -> Report:
             r.warn("定时轮询 getChargeUnlock：接口有配额，首次展示前查一次 + 页面重新可见时由 onChargeUnlockChange 处理即可")
         if re.search(r"location\.reload\s*\(", code):
             r.info("代码里有 location.reload()：充电解锁回调里不要整页刷新，会丢掉作品的内存状态")
+    if has_call(code, "llmChat"):
+        r.info("用了 llmChat：发布后台「AI 接口」要配好 Key 并为这个 Toy 打开开关；预览页不可用；费用走作者的 API 账户，记得设每日次数")
+        if "llmCode" not in code:
+            r.warn("调用了 llmChat 但没看到按 error.llmCode 处理失败：未开放、未登录、次数用完都会抛错，要提示玩家并有非 AI 的兜底")
+        if not re.search(r"""role["']?\s*:\s*["'`]system""", code):
+            r.warn("llmChat 没看到 system 提示词：模型输出不经平台审核，必须在 system 里约束输出内容")
+        if not re.search(r"isSupport\s*\(", code):
+            r.warn("调用 llmChat 前没看到 isSupport 判断：旧环境不要调用")
+    if re.search(r"\bscoreNote\s*:", code) and has_call(code, "submitScore") and "withScoreNote" not in code \
+            and any(has_call(code, m) for m in ("getRankList", "getRankInfo", "getMyRank")):
+        r.warn("提交了 scoreNote 但读榜时没传 withScoreNote: true：拿到的说明会是空串")
     if has_call(code, "getAnnualReport"):
         r.info("用了 getAnnualReport：年报数据 2027-03-31 下线、多数观众没有你的数据、未满 14 周岁实名用户拿不到——确认已有兜底页")
     if uses_sdk and re.search(r"env\(\s*safe-area-inset", code):
@@ -248,7 +267,7 @@ def check(path: str) -> Report:
     ext_scripts = sorted({m.group(1) for t in html.values() for m in re.finditer(r"""<script[^>]+src=["']((?:https?:)?//[^"']+)["']""", t, re.I)
                           if "hdslb.com/bfs/seed/toy/app/sdk/" not in m.group(1)})
     if ext_scripts:
-        r.warn(f"从外部地址加载脚本 {ext_scripts[:3]}：使用协议禁止用远程脚本/动态加载规避审核、未经同意接入第三方 SDK——把依赖打包进项目")
+        r.warn(f"从外部地址加载脚本 {ext_scripts[:3]}：使用协议禁止用远程脚本/动态加载规避审核、未经同意接入第三方 SDK——把依赖打包进项目（公共前端库 CDN 只是技术上不拦；其他域名未获批会被 CSP 拦截）")
     for p, t in texts.items():
         if ANALYTICS.search(t):
             r.warn(f"{p}: 疑似统计/埋点代码（{ANALYTICS.search(t).group(0)}）——使用协议 2.5 未经书面同意不得嵌入统计代码")
@@ -262,11 +281,22 @@ def check(path: str) -> Report:
             r.warn(f"{p}: 使用了 b23.tv 短链——约一年后失效，会导致功能失效")
         if BILI_SCHEME.search(t):
             r.warn(f"{p}: 写了 bilibili:// 直链——2026-12-16 起被平台拦截，跳视频 / 空间等改用 toy.navigate")
+        if LLM_KEY.search(t):
+            r.warn(f"{p}: 疑似把 API Key 写进了前端（{LLM_KEY.search(t).group(1)[:6]}…）——任何人都能拿走；大模型改用 toy.llmChat，Key 放发布后台")
+        ice = sorted({m.group(1).lower() for m in ICE_SERVER.finditer(t)})
+        if ice:
+            r.warn(f"{p}: WebRTC 使用了 STUN/TURN 服务器 {ice[:5]}——域名要登记在「外部服务访问」里，否则审核和运行时都会拦")
+        media_hosts = sorted({m.group(1).lower() for m in EXT_MEDIA.finditer(t)
+                              if not STORE_ALLOWED_HOSTS.search(m.group(1).split(":")[0])})
+        if media_hosts:
+            r.warn(f"{p}: 从站外加载图片/音视频 {media_hosts[:5]}——未获批「外部服务访问」的域名会被 CSP 拦截（公共 CDN 也不放行），打包进 ZIP")
+        if re.search(r"\bwindow\.open\s*\(", t):
+            r.warn(f"{p}: 有 window.open——打开外站会被发布审核拦截，沙箱默认也不放行；站内跳转用 toy.navigate（引擎自带的代码可忽略）")
         req_hosts = sorted({m.group(1).lower() for m in EXT_REQUEST.finditer(t)
-                            if not STORE_ALLOWED_HOSTS.search(m.group(1).split(":")[0])})
+                            if m.group(1).lower() not in PUBLIC_CDN and not STORE_ALLOWED_HOSTS.search(m.group(1).split(":")[0])})
         if req_hosts:
             r.warn(f"{p}: 向站外地址发请求 {req_hosts[:5]}——属于「外部服务访问」/「iframe 与外部请求」能力权限的范围，"
-                   "先在创作者设置申请；未开通时请求能否成功未核实")
+                   "先在创作者设置申请并登记域名，未获批会被 CSP 拦截；批一级域名覆盖全部子域名，不支持 *")
         hosts = sorted({m.group(2).lower() for m in EXT_LINK.finditer(t)
                         if not STORE_ALLOWED_HOSTS.search(m.group(2).split(":")[0])})
         if hosts:

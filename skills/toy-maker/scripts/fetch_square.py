@@ -49,7 +49,8 @@ SDK_METHODS = ("isSupport navigate saveImageToAlbum share getQrCode closeBrowser
                "submitScore getRankList getMyRank requestCamera requestMicrophone stopMedia "
                "onContainerChange getContainerState setContainerMode checkInputSafety "
                "sharePicture getAuthorVideoRange getAnnualReport getChargeUnlock openChargePanel onChargeUnlockChange "
-               "onPlayerChange getPlayerState setPlayerState onPageClose").split()
+               "onPlayerChange getPlayerState setPlayerState onPageClose "
+               "saveMediaToAlbum getIdentityToken getTribeeMembership getRankInfo clearScore llmChat").split()
 ENGINES = [
     ("Unity", re.compile(r"UnityLoader|createUnityInstance|\.unityweb|\.framework\.js", re.I)),
     ("Cocos", re.compile(r"cocos2d|cc\.game|CCClass|cocos-js", re.I)),

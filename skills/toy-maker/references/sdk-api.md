@@ -1,8 +1,8 @@
-<!-- 来源：https://www.bilibili.com/toy/publish/sdk 「下载 Markdown」（需登录有 Toy 权限的账号）。抓取于 2026-12-16，文档自注更新时间 2026-12-11。线上为准，刷新方法见 SKILL.md「刷新官方文档」。 -->
+<!-- 来源：https://www.bilibili.com/toy/publish/sdk 「下载 Markdown」（需登录有 Toy 权限的账号）。抓取于 2026-12-25，文档自注更新时间 2026-12-23。线上为准，刷新方法见 SKILL.md「刷新官方文档」。 -->
 
 # Toy JS SDK 能力清单
 
-> 更新时间：2026-12-11
+> 更新时间：2026-12-23
 
 Toy JS SDK 为你的 Toy 页面提供与 B站 App / Web 环境交互的能力。
 
@@ -25,7 +25,7 @@ Toy JS SDK 为你的 Toy 页面提供与 B站 App / Web 环境交互的能力。
 判断当前环境是否支持指定能力。
 
 参数：
-- `ability`: string（必填）- 能力名称：navigate | navigate.<type>（按跳转类型探测，见 toy.navigate） | saveImageToAlbum | saveMediaToAlbum | share | getQrCode | sharePicture | closeBrowser | getUserProfile | getIdentityToken | getTribeeMembership | getCloudStorage | setCloudStorage | removeCloudStorage | getAuthorProfile | getAuthorVideos | getAuthorVideoRange | getAuthorRelation | getVideoUserActions | submitScore | getRankList | getRankInfo | getMyRank | clearScore | requestCamera | requestMicrophone | stopMedia | onContainerChange | getContainerState | setContainerMode | onPlayerChange | getPlayerState | setPlayerState | onPageClose | checkInputSafety | getSharedStorage | setSharedStorage | removeSharedStorage | getChargeUnlock | openChargePanel | getAnnualReport
+- `ability`: string（必填）- 能力名称：navigate | navigate.<type>（按跳转类型探测，见 toy.navigate） | saveImageToAlbum | saveMediaToAlbum | share | getQrCode | sharePicture | closeBrowser | getUserProfile | getIdentityToken | getTribeeMembership | getCloudStorage | setCloudStorage | removeCloudStorage | getAuthorProfile | getAuthorVideos | getAuthorVideoRange | getAuthorRelation | getVideoUserActions | submitScore | getRankList | getRankInfo | getMyRank | clearScore | requestCamera | requestMicrophone | stopMedia | onContainerChange | getContainerState | setContainerMode | onPlayerChange | getPlayerState | setPlayerState | onPageClose | checkInputSafety | llmChat | getSharedStorage | setSharedStorage | removeSharedStorage | getChargeUnlock | openChargePanel | getAnnualReport
 
 返回值：`Promise<boolean>`
 
@@ -47,11 +47,13 @@ if (ok) {
 - 哔哩哔哩 App 内的 item 跳转需要 9.22.0 或以上版本。入口调用失败时，请提示用户「请检查当前哔哩哔哩APP是否已更新至9.22.0及以上版本，请更新后重试」。
 - 商品未满足带货权限或小店关联要求时，交易落地页会展示失败原因。请在开发时实际打开商品页验证，SDK 调用成功只表示已发起跳转。
 - 平台负责生成商业跳转地址和归因参数。旧版 App 不识别商业跳转类型时，SDK 会抛出 unsupported。App 内发布预览缺少当前 Toy 的作者身份，shop 和 item 会抛出 jsb_error，请进入实际 Toy 验证。
+- collection（收藏集）与 suit（装扮）不依赖 App 版本：App 内由平台在新的原生页面打开，返回后回到当前 Toy；Web 端新开标签页。可用 toy.isSupport('navigate.collection') / toy.isSupport('navigate.suit') 探测，Web 端恒为 true，App 内平台页面版本过旧时为 false，此时调用会抛出 unsupported。
+- Toy 仅支持跳转到 B站站内页面，禁止跳转到外部网站：<a target="_blank"> 外链、window.open、提交到外站的表单等都会被发布审核拦截，运行态沙箱默认也不放行外链。站内跳转请统一使用 toy.navigate。
 
 参数：
-- `type`: string（必填）- 站内页面支持 video（视频）、space（用户空间）、search（搜索）、opus（图文）、tribee（小站）、toy（Toy）、topic（话题）、live（直播间）、pgc（番剧/影视）、article（专栏）、dynamic（动态）、favorite（收藏夹）、audio（音频）、cheese（课堂）、game（游戏中心）、manga（漫画）。商业页面支持 shop（小店详情）、creative（创意详情）、item（商品详情）。非法类型会抛出 invalid_param。
-- `id`: string（必填）- 站内资源标识，例如视频 BV 号、用户 mid、搜索关键词、图文 ID 或话题 topic_id。新增 9 类站内页面有严格格式校验：pgc（番剧/影视）与 cheese（课堂）须为 ss 或 ep 前缀加 1 到 20 位数字（如 ss12345、ep67890）；live（直播间 room_id）、article（专栏 cv 号纯数字）、dynamic（动态 ID）、favorite（收藏夹 media_id）、audio（音频 au 号纯数字）、game（游戏 game_base_id）、manga（漫画 comic_id）须为 1 到 20 位纯数字字符串，格式非法会抛出 invalid_param。商业跳转中，shop 填小店主账号 mid，creative 填创意 ID，item 填小店商品 ID，须为 1 到 20 位纯数字字符串。
-- `extra`: Record<string, string>（可选）- 站内跳转可将额外参数透传给目标页面（来源归因参数由平台统一注入，extra 中同名键会被丢弃）。商业跳转请省略 extra，传入非空 extra 会抛出 invalid_param。
+- `type`: string（必填）- 站内页面支持 video（视频）、space（用户空间）、search（搜索）、opus（图文）、tribee（小站）、toy（Toy）、topic（话题）、live（直播间）、pgc（番剧/影视）、article（专栏）、dynamic（动态）、favorite（收藏夹）、audio（音频）、cheese（课堂）、game（游戏中心）、manga（漫画）。商业页面支持 shop（小店详情）、creative（创意详情）、item（商品详情）。收藏集与装扮支持 collection（数字收藏集）、suit（个性装扮详情）。非法类型会抛出 invalid_param。
+- `id`: string（必填）- 站内资源标识，例如视频 BV 号、用户 mid、搜索关键词、图文 ID 或话题 topic_id。新增 9 类站内页面有严格格式校验：pgc（番剧/影视）与 cheese（课堂）须为 ss 或 ep 前缀加 1 到 20 位数字（如 ss12345、ep67890）；live（直播间 room_id）、article（专栏 cv 号纯数字）、dynamic（动态 ID）、favorite（收藏夹 media_id）、audio（音频 au 号纯数字）、game（游戏 game_base_id）、manga（漫画 comic_id）须为 1 到 20 位纯数字字符串，格式非法会抛出 invalid_param。商业跳转中，shop 填小店主账号 mid，creative 填创意 ID，item 填小店商品 ID，须为 1 到 20 位纯数字字符串。collection 填收藏集 act_id，suit 填装扮 id，同样须为 1 到 20 位纯数字字符串。
+- `extra`: Record<string, string>（可选）- 站内跳转可将额外参数透传给目标页面（来源归因参数由平台统一注入，extra 中同名键会被丢弃）。商业跳转请省略 extra，传入非空 extra 会抛出 invalid_param。collection 可选 lottery_id（1 到 20 位纯数字）；collection 与 suit 可透传 f_source、from 等非空字符串参数，页面顶栏、主题等容器参数由平台写入，extra 中同名键会被丢弃。
 
 返回值：`Promise<void>`
 
@@ -74,6 +76,12 @@ if (await toy.isSupport('navigate.live')) {
 await toy.navigate({ type: 'shop', id: '946974' }) // B站小店主账号 mid
 await toy.navigate({ type: 'creative', id: '59' }) // 创意 ID
 await toy.navigate({ type: 'item', id: '41944362' }) // 小店商品 ID
+
+// 收藏集与装扮：由平台宿主页在 App 内新开原生页面、Web 端新开标签页
+if (await toy.isSupport('navigate.collection')) {
+  await toy.navigate({ type: 'collection', id: '115567', extra: { lottery_id: '115568', f_source: 'social', from: 'up_share' } })
+}
+await toy.navigate({ type: 'suit', id: '106950', extra: { f_source: 'social', from: 'up_share' } })
 ```
 
 ### toy.saveImageToAlbum(req)
@@ -583,42 +591,55 @@ await toy.removeSharedStorage('st_7f3a9c2e8b1d4g5h', ['progress'])
 
 上报分数到排行榜（需用户已登录，首次提交前由平台完成用户数据确认）。按「toy + 榜位 + 周期」隔离。返回我的总榜分数。
 
+- 提交成功后返回值已是最新总榜最高分，但榜单列表（getRankList / getRankInfo）与其他玩家侧可见存在约 3 ~ 5 秒缓存延迟；结算后本地可直接展示本次成绩，无需立即高频轮询榜单。
+
 参数：
 - `board`: number（可选）- 榜位，固定 1 ~ 5，含义由 toy 自定义（如金币榜 / 关卡榜），不传默认 1
 - `score`: number（必填）- 本次成绩的绝对分数，不是相对已有成绩的增量。服务端只保留该用户在该榜位的历史最高分：本次 score 高于历史最高才更新，否则保持不变（不会覆盖成更低分）。整数，取值范围 -16777216 ~ 16777215（约 ±1677 万），允许 0 和负数（支撑差值 / 亏损类榜）
+- `scoreNote`: string（可选）- 达成说明：本次成绩靠什么打出来（角色、装备、技能流派、阵容等），格式由 toy 自定（纯文本或自编码 JSON），平台不解析、随榜单原样返回。最长 200 个字符，按 Unicode 码点计（Array.from(s).length，emoji 计 1），超长本地报 invalid_param、整次提交不发出。说明与成绩绑定，总 / 月 / 周 / 日各自判定：本次刷新了该周期纪录 → 说明更新为本次的值（没带则置空）；没刷新 → 保留旧说明，本次说明不生效。说明对所有玩家可见，含玩家输入时建议先调 checkInputSafety
 
 返回值：`Promise<{ score: number }>`
 
 ```js
 // board 不传默认 1；只用单一榜位时可省略
 const { score } = await toy.submitScore({ board: 1, score: 100 })
+
+// 可选：附带达成说明（本次用的角色 / 装备 / 流派等），随成绩一起展示给其他玩家
+await toy.submitScore({ board: 1, score: 120, scoreNote: '弓箭手 · 暴击流' })
 ```
 
 ### toy.getRankList(req?)
 
 读取榜单（游客可读）。返回前 limit 名，固定从高到低；同分时先达成者靠前（先到先赢），名次唯一、不并列。
 
+- 榜单数据存在数秒级（约 3 秒）服务端缓存延迟，不保证跨玩家毫秒级实时同步；请勿高频轮询。
+
 参数：
 - `board`: number（可选）- 榜位，固定 1 ~ 5，不传默认 1
 - `period`: 'all' | 'month' | 'week' | 'day'（可选）- 周期：all（总榜，永久）/ month / week / day，不传按 all
 - `limit`: number（可选）- 返回名次数量，不传或超上限按后端默认（≤100）
+- `withScoreNote`: boolean（可选）- 为 true 时每条带 scoreNote（达成说明）；不传则 scoreNote 为空串。只在要展示说明时传
 
-返回值：`Promise<RankItem[]>（RankItem: { rank, score, nickname, avatar }）`
+返回值：`Promise<RankItem[]>（RankItem: { rank, score, nickname, avatar, scoreNote }；未传 withScoreNote 或无说明时 scoreNote 为空串）`
 
 ```js
 // board 不传默认 1，只用单一榜位时可省略
-const list = await toy.getRankList({ board: 1, period: 'week', limit: 50 })
-// list: [{ rank: 1, score: 999, nickname: '张三', avatar: '//p0.hdslb.com/...' }, ...]
+const list = await toy.getRankList({ board: 1, period: 'week', limit: 50, withScoreNote: true })
+// list: [{ rank: 1, score: 999, nickname: '张三', avatar: '//p0.hdslb.com/...', scoreNote: '弓箭手 · 暴击流' }, ...]
+// 不传 withScoreNote 时 scoreNote 为空串；没有说明时也为空串，展示时请容忍空值（如不渲染说明行）
 ```
 
 ### toy.getRankInfo(req?)
 
 读取榜单并返回参与人数（游客可读）。参数与 getRankList 相同，list 与同参数 getRankList 的结果一致；total 为当期榜去重参与人数：同一用户只算一次，游客不计入，被作者处置或玩家自己 clearScore 的成绩不计入，日 / 周 / 月榜按北京时间切期、新周期从 0 计，总榜累计，空榜为 0，与 limit 无关（不受前 100 名限制）。宿主页版本过旧不支持时 reject，type 为 unsupported；此时 isSupport('getRankInfo') 仍可能为 true，需要降级时捕获 unsupported 后改用 getRankList。
 
+- 榜单列表与参与人数 total 存在数秒级（约 3 秒）服务端缓存延迟，不保证跨玩家强实时一致；请勿高频轮询。
+
 参数：
 - `board`: number（可选）- 榜位，固定 1 ~ 5，不传默认 1
 - `period`: 'all' | 'month' | 'week' | 'day'（可选）- 周期：all（总榜，永久）/ month / week / day，不传按 all
 - `limit`: number（可选）- list 返回名次数量，不传或超上限按后端默认（≤100）；不影响 total
+- `withScoreNote`: boolean（可选）- 为 true 时 list 每条带 scoreNote（达成说明）；不传则 scoreNote 为空串
 
 返回值：`Promise<{ total: number, list: RankItem[] }>（total 可大于 list.length）`
 
@@ -631,16 +652,19 @@ const { total, list } = await toy.getRankInfo({ board: 1, period: 'week', limit:
 
 查询我在指定榜单的排名（需用户已登录）。是否上榜必须用 ranked 字段判断，不能用 score（分数允许为 0 / 负）。
 
+- 排名查询存在数秒级（约 3 ~ 5 秒）服务端缓存延迟；本人调用 submitScore 刷新纪录或 clearScore 清除成绩后会尽快刷新本人结果，但他人超越引起的名次变动仍有数秒延迟。
+
 参数：
 - `board`: number（可选）- 榜位，固定 1 ~ 5，不传默认 1
 - `period`: 'all' | 'month' | 'week' | 'day'（可选）- 周期：all / month / week / day，不传按 all
+- `withScoreNote`: boolean（可选）- 为 true 时返回 scoreNote；不传则为空串
 
-返回值：`Promise<{ ranked: boolean, rank: number, score: number }>（未上榜 ranked=false，rank/score 为 0）`
+返回值：`Promise<{ ranked: boolean, rank: number, score: number, scoreNote: string }>（未上榜 ranked=false，rank/score 为 0；scoreNote 为我的最高分对应的说明，未传 withScoreNote 或无说明为空串）`
 
 ```js
 // board 不传默认 1，period 不传按总榜
-const mine = await toy.getMyRank({ board: 1, period: 'week' })
-// mine: { ranked: true, rank: 12, score: 88 }
+const mine = await toy.getMyRank({ board: 1, period: 'week', withScoreNote: true })
+// mine: { ranked: true, rank: 12, score: 88, scoreNote: '弓箭手 · 暴击流' }
 ```
 
 ### toy.clearScore(req?)
@@ -873,6 +897,62 @@ if (passed) {
 }
 ```
 
+### toy.llmChat(req)
+
+用作者在发布后台「AI 接口」为本 Toy 托管的 API 调用大模型（非流式），Toy 拿不到任何 API Key、厂商与模型信息。需玩家已登录，预览页不可用（预览拿不到 Toy id）。传入的全部消息会过平台内容审核，不通过抛 content_rejected；模型输出不经平台审核，请在 system 提示词里约束模型的输出。
+
+- 前置条件：作者需在发布后台「AI 接口」配置 Key 并为本 Toy 打开开关，未开放或已关闭时抛 no_credential。isSupport('llmChat') 为 false 的旧环境不要调用。
+- 调用限额：受作者配置的「每位玩家每分钟」「每 Toy 每天」次数以及平台固定频率限制，前者（含平台频率限制）超出抛 rate_limited，后者用完抛 up_quota_exceeded（北京时间次日 0 点恢复）。
+- 错误识别：失败抛 LlmError，用 error.llmCode 区分原因：no_credential（作者未开放）/ not_login（未登录）/ rate_limited（超出每分钟或频率限制）/ up_quota_exceeded（今日总次数用完）/ content_rejected（输入未过审）/ invalid_key（作者 Key 无效或过期）/ insufficient_quota（作者账户欠费）/ model_unavailable（模型下线）/ vendor_rate_limited（厂商限流）/ vendor_error（模型服务暂不可用）/ bad_request（参数不合法）。error.message 是可直接展示给玩家的提示。
+
+参数：
+- `messages`: LlmMessage[]（必填）- 对话消息数组，1–50 条、合计 ≤20000 字符，至少含一条 user；每项 { role: 'system' | 'user' | 'assistant', content: string }，content 为非空字符串
+- `maxTokens`: number（可选）- 最大输出 token 数，整数 1–2048，默认 2048
+- `temperature`: number（可选）- 采样温度，0–2 之间
+
+返回值：`Promise<LlmChatResp>`
+
+返回字段：
+- `content`: string - 模型回复正文
+- `finishReason`: string - 结束原因，如 'stop' / 'length' / 'content_filter'
+- `usage`: { inputTokens: number; outputTokens: number } - 输入与输出 token 消耗统计
+
+```js
+if (!(await toy.isSupport('llmChat'))) {
+  tip('当前环境暂不支持 AI 对话')
+  return
+}
+
+try {
+  const { content, finishReason, usage } = await toy.llmChat({
+    messages: [
+      { role: 'system', content: '你是一只友善的猫咪，只用简短的中文回答，不输出不当内容。' },
+      { role: 'user', content: userInput.value },
+    ],
+    maxTokens: 512, // 可选，1–2048，默认 2048
+    temperature: 0.8, // 可选，0–2
+  })
+  showReply(content)
+  if (finishReason === 'length') tip('回答被截断了')
+  console.log('token 消耗', usage.inputTokens, usage.outputTokens)
+} catch (error) {
+  switch (error.llmCode) {
+    case 'not_login':
+      tip('登录后才能和我聊天')
+      break
+    case 'no_credential':
+      hideChatEntry() // 作者未开放 AI 接口
+      break
+    case 'rate_limited':
+    case 'up_quota_exceeded':
+      tip(error.message) // 次数用完，稍后再试
+      break
+    default:
+      tip(error.message || 'AI 暂时不可用，稍后再试')
+  }
+}
+```
+
 ## 安全区适配（safeArea）
 
 App 内 Toy 是全屏展示：顶部的系统状态栏、胶囊导航和底部的互动条都会压住页面边缘。不要用 window.innerHeight 或 CSS env(safe-area-inset-*) 自己估，直接读 SDK 返回的 safeArea，给正文留出安全区域。
@@ -946,12 +1026,16 @@ const off = toy.onContainerChange((next) => {
 | setPlayerState | ✅ | ❌ |
 | onPageClose | ✅ | ❌ |
 | checkInputSafety | ✅ | ✅ |
+| llmChat | ✅ | ✅ |
 
 ## 注意事项
 
 - Web 端不支持的方法调用后会抛出错误，建议先用 `isSupport` 判断当前环境是否支持再调用。
 - 所有错误都带 `[ToySDK]` 前缀，便于排查。
+- 外部请求与能力权限：「外部服务访问」按获批域名清单匹配实际请求的主机名（host）：获批一级域名（如 `example.com`、`example.com.cn`）后自动覆盖其下全部子域名（如 `www.example.com`、`api.example.com`）；若仅获批子域名（如 `api.example.com`），仅精确匹配该子域名，不向上覆盖主域也不向下覆盖更深子域；不支持 `*` 通配域名；WebRTC 联机（`RTCPeerConnection` 的 `iceServers`）使用的 `stun:` / `stuns:` / `turn:` / `turns:` 服务器同样纳入校验与运行态管控，其域名须一并登记（规则同 HTTPS / WSS）；包内同源资源（音频、JSON、WASM 等）用相对路径（`./assets/...` 或 `new URL('./assets/...', import.meta.url)`）；云存档、排行榜、玩家输入检测优先用 Toy SDK。详见下文「构建与打包规范」。
+- 外部资源加载（内容安全策略 CSP）：图片与音视频（`img-src` / `media-src`）仅放行包内同源资源、`data:` / `blob:`、B站平台域，以及按上一条规则已获批「外部服务访问」的域名，不含公共前端库 CDN；接口请求、脚本、样式与字体（`connect-src` / `script-src` / `style-src` / `font-src`）额外放行平台内置的 19 个公共前端库 CDN（如 `cdn.jsdelivr.net`、`unpkg.com`、`cdnjs.cloudflare.com`）。获批域名覆盖的主机名不限端口（`https://<host>:*`），接口请求另放行 WebSocket（`wss://<host>:*`）；从获批域名加载脚本还需开通「iframe 与外部请求」。其余未获批的外站资源会被 CSP 拦截，请打包进 ZIP 内。
 - `navigate` 必须在用户手势事件（如 click）中调用，否则会被拦截。
+- 禁止站外跳转：Toy 仅支持跳转到 B站站内页面，`<a target="_blank">` 外链、`window.open`、提交到外站的表单等都会被发布审核拦截，运行态沙箱默认也不放行外链。站内跳转请统一使用 `toy.navigate`。
 - `openChargePanel` 同样必须在用户手势事件（如 click）中调用：它要打开新页面，脱离手势上下文会被浏览器拦成弹窗。不要在定时器、网络回调或页面加载时自动调用。
 - OpenID 模式启用后，`getUserProfile` 会直接复用未过期的 profile v1/v2 授权；没有有效授权时，首次调用由平台展示“获取你的昵称、头像、账号等级和当前 Toy 内用户标识”固定数据确认弹窗，Toy 不能自定义弹窗内容，接受后写入 v2 授权并一次返回头像、昵称和 `toyOpenId`。用户资料确认不区分 v1/v2 文案配置；模式关闭时省略 `toyOpenId`。
 - `toyOpenId` 是当前登录用户在当前 Toy 内的稳定假名标识，调用方不能指定 UID/MID 或 Toy ID；它不是鉴权凭证，不得写入埋点和公开日志。
@@ -965,12 +1049,15 @@ const off = toy.onContainerChange((next) => {
 - 云存储中以 `__` 开头的 key 为平台保留 key，Toy 不能读取、写入或删除。
 - 排行榜（`submitScore` / `getRankList` / `getRankInfo` / `getMyRank` / `clearScore`）：按「toy + 榜位 board + 周期 period」隔离，跟随登录态跨设备持久化，端内端外均走 HTTP、行为一致。board 固定 1 ~ 5（含义由 toy 自定义），不传默认 1；period 为 all / month / week / day，不传按 all（总榜，永久）。
 - 排行榜分数：整数，取值范围 -16777216 ~ 16777215，允许 0 / 负数；排序固定从高到低，同分时先达成者靠前（先到先赢），名次唯一、不并列。
+- 排行榜达成说明：`submitScore` 可选带 `scoreNote`（≤200 个 Unicode 码点，超长本地报 invalid_param），只在本次刷新某周期纪录时更新该周期的说明，刷新但没带则置空，没刷新则保留旧说明；`getRankList` / `getRankInfo` / `getMyRank` 传 `withScoreNote: true` 时条目带 `scoreNote`（不传为空串），无说明为空串。旧成绩没有说明；旧版宿主页会静默丢弃说明、提交不受影响。
+- 排行榜数据时效性：榜单列表、参与人数 `total` 与我的排名存在数秒级（约 3 ~ 5 秒）服务端缓存延迟，不保证跨玩家毫秒级实时同步；`submitScore` 返回值已是最新总榜最高分，本人刷新纪录或 `clearScore` 清除成绩后会尽快刷新本人结果，他人超越引起的名次变动仍有数秒延迟，请勿高频轮询。
 - `submitScore` / `getMyRank` 需用户已登录，`submitScore` 首次提交前由平台完成用户数据确认，`getRankList` / `getRankInfo` 游客可读，`getRankInfo` 的 total 为当期榜去重参与人数、与 limit 无关；`clearScore` 需登录且只能清当前用户本人的成绩；`getMyRank` 判断是否上榜必须用 `ranked` 字段，不能用 `score`。失败（未登录、参数非法等）时 Promise 会 reject，请用 `try/catch` 处理。
 - 媒体能力已在 B站 App 和 Web 端公开。摄像头与麦克风分别通过 `requestCamera`、`requestMicrophone` 独立申请业务授权和系统权限；前者仅接受 facingMode，后者不接受参数；两者必须由用户手势触发，实际结果仍受系统权限和设备状态影响。
 - 使用摄像头或麦克风结束后必须调用 `stopMedia`，确认媒体轨道停止并释放设备。
 - 容器状态（`onContainerChange` / `getContainerState` / `setContainerMode`）仅 B站 App 内支持。`onContainerChange` 同步返回取消函数，调用后先收到一次完整状态；`getContainerState` 调用一次即可获取一次当前容器状态，`changedFields` 为空数组。状态包含 `deviceType`（phone / tablet / desktop / unknown）、CSS px 单位的 `viewport` 与 `safeArea`、`orientation`（portrait / landscape）和 `immersive`。
 - `setContainerMode` 是方向与沉浸状态的原子更新：未传字段保持当前状态，两个字段都不传会抛 `invalid_param`。`Promise<void>` 不是成功回执，不能据此判断已生效。想确认是否切换成功：先用 `onContainerChange()` 监听状态，再调用 `setContainerMode()`。如果之后收到的状态与你设置的一致，说明切换成功；没有收到变化时，无法确认是否成功（旧客户端可能不会通知状态变化）。`orientation: 'auto'` 表示跟随系统；手机不支持横屏且非沉浸组合。Web 端调用容器能力会抛 `unsupported`。
 - 玩家输入内容检测（`checkInputSafety`）：**无需在平台侧申请权限点，所有 Toy 直接可用**，`isSupport('checkInputSafety')` 为 `true` 即可直接调用。只返回 `ok` / `rejected` / `unavailable` 三态，**`unavailable` 表示检测没跑成，不等于通过**，请提示玩家稍后再试，不要放行内容。不返回命中的词、位置、规则与供应商信息，因此无法在 Toy 内标出「哪几个字有问题」。`text` ≤16384 字节（UTF-8，一个汉字 3 字节），`scene` 只是你自己的业务标记、不参与判定且不能用中文（字符集仅 `[A-Za-z0-9_.:-]`）。有调用配额：请在玩家提交内容时检测，不要每次按键都调用，命中限流会抛 `307044` 而不是返回 `unavailable`。App 与 Web 行为一致，只校验登录态，不触发用户数据确认弹窗。
+- AI 接口（`llmChat`）：作者需先在发布后台「AI 接口」配置 Key 并为本 Toy 开启，否则抛 `no_credential`。失败抛 `LlmError`，用 `error.llmCode` 区分原因，`error.message` 可直接展示给玩家。传入的消息会过平台内容审核（不通过抛 `content_rejected`），**模型输出不经平台审核**，请在 `system` 提示词里约束输出。需玩家已登录，预览页不可用。
 - 按时间取作者视频（`getAuthorVideoRange`）：`start` / `end` 为 unix 秒、闭区间，都可省略（默认最近一年），跨度不超过 366 天。直接返回 `{ items, hasMore }`，不带 `status`，失败时 Promise reject。每次最多 50 条、按发布时间正序；`hasMore` 为 `true` 时下一次 `start` 填本批最后一条的 `publishTime`、`end` 沿用首次的值续取，并按 `bvid` 去重。时间段内没有视频时 `items` 为空数组。
 - 年报数据（`getAnnualReport`）：每个观众看到的都是自己的那一份。字段名为 snake_case，与其他能力的驼峰命名不同；`*_video` 与 `hot_arch_list[].video` 的结构与 `getAuthorVideos` 的 `data` 一致，`hot_arch_list[].live` 是直播场次（`title` / `cover` 是直播间**当前**的标题与封面，不是该场开播时的）。值为 `null` 表示该项对当前观众不适用（如年度挚爱 UP 没有直播间互动类指标，年度挚爱主播没有视频类指标），或对应视频已删除、不可见，请按缺省展示。`fans`（粉丝勋章、大航海等级、陪伴天数）是实时数据，不是年度统计值。
 - `getAnnualReport` 直接返回年报数据，不带 `status`：部分视频、直播或粉丝关系暂时获取不到时，对应字段为 `null`，其余字段照常可用。失败时 Promise reject，请用 `try/catch` 处理：`error.type` 为 `not_logged_in` 是未登录，`user_denied` 是用户拒绝了《年度礼物授权协议》（平台会随即关闭当前 Toy，不必再做处理），`age_restricted` 是当前用户已实名且未满 14 周岁（平台不提供年报数据，重试无用），`unsupported` 是预览态或外部手机浏览器，`http_error` 是数据暂不可用——**不等于「这个观众没有年报」**，请展示兜底页并提示稍后再来。年报正式上线前返回的是示例数据，只用于制作调试，不要据此对外宣传具体数字。**年报数据将于 2027 年 3 月 31 日下线**，之后调用会 reject（`http_error`），年报类 Toy 需要提前准备下线后的兜底内容（例如「本期年报已结束」），不要让页面空白或报错。
@@ -986,7 +1073,7 @@ const off = toy.onContainerChange((next) => {
 
 1. **云存储当作存档，不要当作内存**：游玩中先读写页面内存变量，只在结算、过关、页面隐藏这类关键节点落盘；不要每次得分、每次点击都写。
 2. **批量代替循环**：一次 setCloudStorage 带多个键值对、一次 getCloudStorage 带多个 key，不要 for 循环逐 key 调用，也不要在进页面时用 Promise.all 同时发出多个单 key 请求。
-3. **读结果本地缓存，不要轮询**：榜单和存档拉一次后本地复用；确需刷新交给用户手动触发，不要用定时器定期拉。
+3. **读结果本地缓存，不要轮询**：榜单和存档拉一次后本地复用；确需刷新交给用户手动触发，不要用定时器定期拉。榜单与排名查询存在数秒级服务端缓存，短时间重复拉取不会更实时。
 4. **排行榜按事件提交**：submitScore 只增不减且幂等，结算时提交一次即可；重复提交同分不会覆盖成绩，但一样消耗额度。
 5. **充电、身份令牌、站友结果在页面内复用**：getChargeUnlock 进页面时按需要判断的档位各查一次，结果在页面内复用；从收银台返回后 SDK 会自动重查并通过 onChargeUnlockChange 通知，不需要自己再查，也不要定时查。openChargePanel 只在玩家点击时调用。getIdentityToken 拿到的令牌在有效期内重复使用，不要每次请求自己的服务端都重新申请。getTribeeMembership 同一个小站查一次即可。
 6. **内容检测只在提交时调用**：checkInputSafety 只在玩家点提交时调用，同一次提交的多个输入框合成一次，不要每次输入、每次按键都调用。
@@ -1014,6 +1101,9 @@ Toy 以纯静态前端资源包的形式运行在 /toy/<路径>/ 子目录下。
 - 静态资源一律使用相对路径，前端路由使用 hash 模式：页面实际挂载在 /toy/<路径>/ 子路径下，所有 JS、CSS、图片、音视频与数据请求必须使用相对路径（如 ./assets/...，Vite 必须配置 base: './'），禁止使用以 / 开头的站点根路径（如 /assets/...，会导致 404 白屏）；单页应用路由请使用 hash 模式（#/xxx），避免子路由刷新 404。
 - 合并零碎小文件，控制整包文件总数：严禁在包内散装数千甚至上万个零碎小文件（大量散装图标、序列帧、单卡贴图、逐词短音频或碎片 JSON 会拖慢甚至卡住审核与发布上传，并严重劣化首屏加载）。常规项目构建产物建议控制在数百个文件以内，重度图鉴或游戏项目也应控制在 2,000 个文件以内，整包有效文件数超过 10,000 个将被平台拒绝准入：小图标与序列帧合并为雪碧图 / 纹理图集（Spritesheet / Texture Atlas，如 .png/.webp + .json/.atlas）或 SVG 雪碧图；大量静态条目与配置合并为单个或少量 .json / .js 数据文件；零碎短音效尽量合并为音频精灵（Audio Sprite），并清理未引用的冗余素材。
 - 仅使用平台允许的静态文件后缀：仅白名单后缀（网页与脚本 .html/.htm/.css/.js/.json/.wasm/.webmanifest/.map；数据与文本 .txt/.data/.md/.csv/.tsv/.xml/.lrc/.ini/.pdf；图片 .png/.jpg/.jpeg/.gif/.svg/.webp/.avif/.ico；字体 .woff2/.woff/.ttf/.eot/.otf；音视频 .mp3/.wav/.ogg/.m4a/.mp4/.webm/.mov；引擎与 3D 资源 .atlas/.ani/.part/.nani/.unityweb/.pck/.sog/.bin/.dat/.glb/.hdr/.cconb/.skel/.dbbin/.resj/.resjson/.csf/.mix/.hva/.vxl）会在预览与正式发布时被保留上传，其余格式（如可执行文件、后端脚本、.mjs、.ts、.py 或无后缀文件）会被自动过滤；上传选包时页面会弹窗告警列出这些文件，若页面运行依赖它们会导致 404 或白屏。
+- 外部网络请求与能力权限规范：平台按能力申请获批的域名清单校验代码里实际请求的主机名（host）：获批一级域名（如 example.com、example.com.cn）后自动覆盖其下全部子域名（如 www.example.com、api.example.com）；若仅获批子域名（如 api.example.com），仅精确匹配该子域名，不向上覆盖主域也不向下覆盖更深子域；不支持 * 通配域名；Toy 自行建立 WebRTC 联机时，RTCPeerConnection 的 iceServers 中使用的 stun: / stuns: / turn: / turns: 外部服务器同样纳入「外部服务访问」校验与运行态管控，其域名须一并登记在获批域名清单中（匹配规则同 HTTPS / WSS）；请清理代码与构建产物中残留的无关测试域名；加载包内同源静态资源（音频、JSON、WASM 等）优先使用相对路径（如 ./assets/...）或 new URL('./assets/...', import.meta.url)，不要写成外部域名；云存档、排行榜、玩家输入检测等能力优先接入 Toy SDK，减少自建外站依赖。
+- 内容域资源加载遵循内容安全策略（CSP）：外部图片与音视频（img-src / media-src）仅放行包内同源资源、data: / blob:、B站平台域，以及已获批「外部服务访问」的域名（按上一条的域名匹配规则），不含公共前端库 CDN；接口请求、脚本、样式与字体（connect-src / script-src / style-src / font-src）额外放行 19 个公共前端库 CDN（cdn.jsdelivr.net、fastly.jsdelivr.net、gcore.jsdelivr.net、unpkg.com、cdnjs.cloudflare.com、cdn.tailwindcss.com、cdn.bootcdn.net、cdn.staticfile.org、cdn.staticfile.net、lib.baomitu.com、npm.elemecdn.com、registry.npmmirror.com、esm.sh、cdn.skypack.dev、ajax.googleapis.com、code.jquery.com、cdn.bootcss.com、at.alicdn.com、fonts.googleapis.com），用 fetch 拉取这些 CDN 上的 JSON、WASM 等文件不会被拦截。获批域名覆盖的主机名不限端口（https://<host>:*），接口请求同时放行 WebSocket（wss://<host>:*）；从获批域名加载脚本还需开通「iframe 与外部请求」。「外部服务访问」不支持 * 通配域名，请申请一级域名或代码实际请求的完整子域名。其余外部静态资源请打包进 ZIP 内，或先申请对应权限并登记域名，否则运行态会被 CSP 拦截。
+- 禁止站外跳转，站内跳转统一走 toy.navigate：Toy 仅支持跳转到 B站站内页面，<a target="_blank"> 外链、window.open、提交到外站的表单等会被发布审核拦截，运行态沙箱默认也不放行外链。
 
 ```ts
 // vite.config.ts 推荐构建配置示例

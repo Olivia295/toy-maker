@@ -20,7 +20,7 @@
 
 ## 推荐 SDK
 `sharePicture`（成绩海报直接分享成图片）、`getChargeUnlock`（充电解锁额外关卡 / 皮肤，所有 Toy 可用、档位自定，见 recipes §14）、
-`setCloudStorage/getCloudStorage`、`submitScore/getRankList/getMyRank`（5 个榜位可做总分/通关时间/收集数）、
+`setCloudStorage/getCloudStorage`、`submitScore/getRankList/getMyRank`（5 个榜位可做总分/通关时间/收集数；`scoreNote` 让榜单显示流派、阵容）、
 `getAuthorRelation` + `getVideoUserActions`（额外奖励）、`setContainerMode/onContainerChange`（横屏）、`getUserProfile`。
 
 ## 坑

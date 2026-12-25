@@ -1,4 +1,4 @@
-// 来源：https://www.bilibili.com/toy/publish/sdk 「下载 toy.d.ts」（需登录有 Toy 权限的账号），下载于 2026-12-16。
+// 来源：https://www.bilibili.com/toy/publish/sdk 「下载 toy.d.ts」（需登录有 Toy 权限的账号），下载于 2026-12-25。
 // 版权归哔哩哔哩所有，原样收录供开发参考；以线上最新版本为准。
 /**
  * Toy JS SDK 类型声明（面向创作者）
@@ -48,7 +48,17 @@ declare namespace ToySDK {
    */
   type CommercialNavigateType = 'shop' | 'creative' | 'item'
 
-  type NavigateType = StationNavigateType | CommercialNavigateType
+  /**
+   * 收藏集 / 装扮详情。App 内由平台宿主页拼固定地址并新开原生容器打开（返回后回到当前 Toy），
+   * Web 端新开标签页打开。不依赖客户端发版，可用 `isSupport('navigate.collection')` /
+   * `isSupport('navigate.suit')` 探测（宿主页版本过旧时为 `false`）。
+   * - collection：收藏集，`id` 为收藏集 `act_id`（1 到 20 位纯数字）；
+   *   可选 `extra.lottery_id`（1 到 20 位纯数字），并可透传 `f_source`、`from` 等参数。
+   * - suit：装扮，`id` 为装扮 `id`（1 到 20 位纯数字），可透传 `f_source`、`from` 等参数。
+   */
+  type HostNavigateType = 'collection' | 'suit'
+
+  type NavigateType = StationNavigateType | CommercialNavigateType | HostNavigateType
 
   interface NavigateReq {
     /** 目标页面类型。 */
@@ -74,14 +84,21 @@ declare namespace ToySDK {
      * - shop: 小店主账号 mid
      * - creative: 创意 ID
      * - item: 小店商品 ID
+     * - collection: 收藏集 act_id（纯数字）
+     * - suit: 装扮 id（纯数字）
      *
-     * 商业 ID 与 live / article / dynamic / favorite / audio / game / manga 的 ID 须为 1 到 20 位纯数字字符串，
+     * 商业 ID、collection / suit 的 ID 与 live / article / dynamic / favorite / audio / game / manga 的 ID 须为 1 到 20 位纯数字字符串，
      * pgc / cheese 须为 `ss` 或 `ep` 加 1 到 20 位数字，否则会抛出 `invalid_param`。
      */
     id: string
     /**
      * 站内跳转可透传额外查询参数。来源归因参数（`from_spmid`、`spm_id_from`）由平台注入，
      * 在 `extra` 里传同名键会被丢弃。商业跳转请省略此字段，传入非空对象会抛出 `invalid_param`。
+     *
+     * collection / suit 的 `extra` 须为普通对象，只透传非空字符串值；平台写入的参数
+     * （collection 的 `act_id`、`hybrid_set_header`、`-Abrowser`，suit 的 `id`、`navhide`、
+     * `native.theme`、`night`）不能被覆盖。collection 的 `extra.lottery_id` 须为 1 到 20 位纯数字，
+     * 传空串或非法值会抛出 `invalid_param`。
      */
     extra?: Record<string, string>
   }
@@ -651,6 +668,7 @@ declare namespace ToySDK {
     minPrice: number
   }
 
+
   // ---------------------------------------------------------------------------
   // 年报数据
   // ---------------------------------------------------------------------------
@@ -792,13 +810,27 @@ declare namespace ToySDK {
   type RankPeriod = 'all' | 'month' | 'week' | 'day'
 
   interface SubmitScoreReq {
-    /** 榜位，固定 1 / 2 / 3（含义由 toy 自定义），不传默认 1；非法值本地抛错。 */
+    /** 榜位，固定 1 ~ 5（含义由 toy 自定义），不传默认 1；非法值本地抛错。 */
     board?: number
     /**
      * 本次成绩的绝对分数，不是增量。整数，取值范围 -16777216 ~ 16777215，
      * 允许 0 与负数；超出范围本地抛错。服务端只保留该榜位的历史最高分。
      */
     score: number
+    /**
+     * 可选的达成说明：本次成绩靠什么打出来（角色、装备、技能流派、阵容等），
+     * 内容格式由 Toy 自定（纯文本或自行编码的 JSON 均可），平台不解析、原样随榜单返回。
+     * 最长 200 个字符，按 Unicode 码点计（`Array.from(s).length`，一个 emoji 计 1）；
+     * 超长时本地抛 `invalid_param`，整次提交不发出（分数也不写）。
+     *
+     * 说明与成绩绑定，总 / 月 / 周 / 日四个周期各自判定：
+     * - 本次刷新了某周期的纪录：该周期的说明更新为本次的值；本次没带说明则置空；
+     * - 本次没刷新（分更低，或同分但更晚）：保留旧说明，本次说明不生效。
+     *
+     * 说明对所有玩家（含游客）可见，请勿写入隐私信息；含玩家输入时建议先调 `checkInputSafety`。
+     * 旧版宿主页不认识该字段时会静默丢弃说明，提交本身不受影响。
+     */
+    scoreNote?: string
   }
 
   interface SubmitScoreResp {
@@ -807,12 +839,14 @@ declare namespace ToySDK {
   }
 
   interface RankListReq {
-    /** 榜位，固定 1 / 2 / 3，不传默认 1。 */
+    /** 榜位，固定 1 ~ 5，不传默认 1。 */
     board?: number
     /** 周期，不传按总榜 `all`。 */
     period?: RankPeriod
     /** 返回名次数量；不传或超上限按后端默认（≤100）。 */
     limit?: number
+    /** 为 `true` 时每条带 `scoreNote`；不传则不返回达成说明（`scoreNote` 为空串）。只在要展示说明时传。 */
+    withScoreNote?: boolean
   }
 
   /** 榜单单行：名次 + 历史最高分 + 展示用昵称/头像，不含 uid。 */
@@ -822,6 +856,8 @@ declare namespace ToySDK {
     nickname: string
     /** 头像地址，SDK 已归一化 CDN 域名。 */
     avatar: string
+    /** 该成绩的达成说明（见 `SubmitScoreReq.scoreNote`）；未传 `withScoreNote: true` 或没有说明时为空串，展示时请容忍空值。 */
+    scoreNote: string
   }
 
   /** `getRankInfo` 的返回：榜单 + 参与人数。 */
@@ -831,6 +867,7 @@ declare namespace ToySDK {
      * 被作者处置或玩家自己 `clearScore` 清除的成绩不计入；
      * 日 / 周 / 月榜按北京时间切期，新周期从 0 计，总榜 `all` 累计；空榜为 0。
      * 与 `limit` 无关，不受前 100 名限制，可大于 `list.length`。
+     * 有数秒级（约 3 秒）服务端缓存延迟，不保证跨玩家强实时一致。
      */
     total: number
     /** 与同参数调用 `getRankList` 的结果一致。 */
@@ -838,10 +875,12 @@ declare namespace ToySDK {
   }
 
   interface MyRankReq {
-    /** 榜位，固定 1 / 2 / 3，不传默认 1。 */
+    /** 榜位，固定 1 ~ 5，不传默认 1。 */
     board?: number
     /** 周期，不传按总榜 `all`。 */
     period?: RankPeriod
+    /** 为 `true` 时返回 `scoreNote`；不传则为空串。 */
+    withScoreNote?: boolean
   }
 
   interface MyRankResp {
@@ -851,6 +890,8 @@ declare namespace ToySDK {
     rank: number
     /** 我的历史最高分；未上榜为 0。 */
     score: number
+    /** 我的最高分对应的达成说明；未传 `withScoreNote: true`、没有说明或未上榜时为空串。 */
+    scoreNote: string
   }
 
   interface ClearScoreReq {
@@ -926,6 +967,9 @@ declare namespace ToySDK {
      * 必须在用户手势事件（如 click）中调用：SDK 会检查 `navigator.userActivation`，
      * 无有效用户激活时抛错。端内为原生跳转，端外新开标签页。
      * 商品跳转返回成功表示已发起跳转，商品资格校验结果由交易落地页展示。
+     *
+     * Toy 仅支持跳转到 B站站内页面，禁止任何站外跳转：`<a target="_blank">` 外链、
+     * `window.open`、提交到外站的表单等会被发布审核或运行态拦截。站内跳转请统一使用 `toy.navigate`。
      */
     navigate(req: NavigateReq): Promise<void>
 
@@ -1135,11 +1179,15 @@ declare namespace ToySDK {
      */
     onChargeUnlockChange(listener: (result: ChargeUnlockResp) => void): () => void
 
+
     /**
      * 读取云存储。不传或传空数组读取当前用户在该 Toy 下的全部数据；
      * 未命中的 key 不出现在结果中。
      *
-     * 需用户已登录，按「登录用户 + Toy」双维度隔离，不触发用户数据确认。
+     * 需用户已登录，按「登录用户 + Toy」双维度隔离。云存储默认已授权，平时不触发用户数据确认；
+     * 用户在 App「更多 → 授权管理」中撤回云存档授权后，读取和写入会由平台弹窗请求重新授权：
+     * 同意后照常返回（撤回时已清除的数据不会恢复），拒绝则 Promise reject，`error.type` 为
+     * `user_denied`。删除不弹窗。
      * key 不满足 `[a-zA-Z0-9_-]{1,128}` 时本地抛错。
      */
     getCloudStorage(keys?: string[]): Promise<Record<string, string>>
@@ -1150,7 +1198,7 @@ declare namespace ToySDK {
      * `items` 必须是普通对象（传数组 / 字符串 / null 会本地抛错）。
      * key 只能含字母、数字、下划线、短横线且 ≤128 字节；value 为字符串，
      * 字节上限由服务端校验（存对象请自行 `JSON.stringify`）。
-     * 单个 Toy 的 key 数量上限由服务端拦截。
+     * 单个 Toy 的 key 数量上限由服务端拦截。用户撤回云存档授权后的行为同 `getCloudStorage`。
      */
     setCloudStorage(items: Record<string, string>): Promise<void>
 
@@ -1164,7 +1212,8 @@ declare namespace ToySDK {
      * 与云存储的区别在隔离维度：云存储按「登录用户 + 本 Toy」隔离，共享存档按
      * 「登录用户 + 存档」隔离，被授权的多个作者名下全部 Toy 读写同一份数据。
      * `storageId` 形如 `st_` 加 16 位小写字母数字，在创作中心「共享存档」页创建后复制，
-     * 格式不符本地抛 `invalid_param`。key 约束与云存储一致。需用户已登录，不触发用户数据确认。
+     * 格式不符本地抛 `invalid_param`。key 约束与云存储一致。需用户已登录。共享存档与云存储共用
+     * 授权管理里的「云存档」授权，撤回后的弹窗与 `user_denied` 行为同 `getCloudStorage`。
      *
      * 作者未被授权该存档时抛 `no_permission`，存档不存在或已被删除时抛 `not_found`，
      * 这两类重试无用。私有云存储的数据不会自动迁移到共享存档。
@@ -1252,12 +1301,14 @@ declare namespace ToySDK {
     /**
      * 上报分数到排行榜。需用户已登录，首次提交前由平台完成用户数据确认。
      * 按「toy + 榜位 + 周期」隔离，同榜位只保留历史最高分，本次更低不覆盖。
+     * 返回值已是最新总榜最高分；榜单与其他玩家侧可见有数秒级（约 3 ~ 5 秒）缓存延迟，结算后可直接展示本次成绩。
      */
     submitScore(req: SubmitScoreReq): Promise<SubmitScoreResp>
 
     /**
      * 读取榜单，游客可读。返回前 `limit` 名，固定从高到低；
      * 同分时先达成者靠前，名次唯一、不并列。
+     * 榜单有数秒级（约 3 秒）服务端缓存延迟，不保证跨玩家实时同步，请勿高频轮询。
      */
     getRankList(req?: RankListReq): Promise<RankItem[]>
 
@@ -1267,10 +1318,14 @@ declare namespace ToySDK {
      * 只需要榜单时用 `getRankList` 即可。宿主页版本过旧不支持时 reject，`type` 为 `unsupported`；
      * 此时 `isSupport('getRankInfo')` 仍可能返回 true（能力由 SDK 声明，宿主页版本只在调用时才能判断），
      * 需要降级的作品应捕获 `unsupported` 后改用 `getRankList`。
+     * 榜单与 `total` 有数秒级（约 3 秒）服务端缓存延迟，请勿高频轮询。
      */
     getRankInfo(req?: RankListReq): Promise<RankInfoResp>
 
-    /** 查询我在指定榜单的排名。需用户已登录；是否上榜必须用 `ranked` 判断。 */
+    /**
+     * 查询我在指定榜单的排名。需用户已登录；是否上榜必须用 `ranked` 判断。
+     * 有数秒级（约 3 ~ 5 秒）服务端缓存延迟：本人 `submitScore` 刷新纪录或 `clearScore` 后会尽快刷新本人结果，他人超越引起的名次变动仍有数秒延迟。
+     */
     getMyRank(req?: MyRankReq): Promise<MyRankResp>
 
     /**
@@ -1298,13 +1353,32 @@ declare namespace ToySDK {
     checkInputSafety(req: CheckInputSafetyReq): Promise<CheckInputSafetyResp>
 
     /**
+     * 大模型：用作者在发布后台「AI 接口」为本 Toy 托管的 API 调用（非流式）。
+     * Toy 拿不到任何 API Key、厂商与模型信息。`isSupport('llmChat')` 为 `false` 的旧环境不要调用。
+     *
+     * - 需玩家已登录；`messages` 最多 50 条、合计 20000 字符，至少含一条 `user`；
+     *   `maxTokens` 1–2048（默认 2048），`temperature` 0–2。
+     * - 传入的全部消息会过平台内容审核，不通过抛 `content_rejected`；**模型输出不经平台审核**，
+     *   请在 system 提示词里约束模型的输出。
+     * - 作者为每个 Toy 设了每位玩家每分钟次数和每天总次数：前者超出抛 `rate_limited`，
+     *   后者用完抛 `up_quota_exceeded`（北京时间次日 0 点恢复）。
+     * - 作者没开放或已关闭时抛 `no_credential`；作者的 API 失效 / 欠费 / 模型下线时抛
+     *   `invalid_key` / `insufficient_quota` / `model_unavailable`。
+     * - 不在预览页可用（预览拿不到 Toy id）。
+     *
+     * 失败抛 {@link LlmError}，用 `error.llmCode` 区分原因，`error.message` 是可直接展示给玩家的提示。
+     */
+    llmChat(req: LlmChatReq): Promise<LlmChatResp>
+
+    /**
      * 申请摄像头，返回浏览器原生的实时 `MediaStream`（视频轨），可直接赋给
      * `<video>` 的 `srcObject` 渲染，或交给 canvas / WebGL 逐帧处理。
      *
      * **必须由用户点击等手势事件直接触发**：SDK 会检查 `navigator.userActivation`，
      * 无有效用户激活时抛错。首次申请由平台展示摄像头业务授权弹窗，同意后按
-     * 「登录用户 + Toy + 设备」记录，后续不重复展示；随后仍会由 App 或浏览器
-     * 展示系统权限框。
+     * 「登录用户 + Toy」记录（换设备不用再次同意），后续不重复展示；用户可在 App
+     * 「更多 → 授权管理」中撤回，撤回后再次申请会重新弹窗。随后仍会由 App 或浏览器
+     * 展示系统权限框（系统权限按设备，由系统管理）。
      *
      * `options` 只接受 `facingMode`，多传字段或传非普通对象会本地抛错。
      * 用户拒绝业务授权、系统拒绝、设备缺失或被占用时 Promise reject，
@@ -1327,8 +1401,8 @@ declare namespace ToySDK {
      *
      * **必须由用户点击等手势事件直接触发**：SDK 会检查 `navigator.userActivation`，
      * 无有效用户激活时抛错。首次申请由平台展示麦克风业务授权弹窗（与摄像头分别
-     * 独立授权），同意后按「登录用户 + Toy + 设备」记录；随后仍会由 App 或浏览器
-     * 展示系统权限框。
+     * 独立授权），同意后按「登录用户 + Toy」记录，可在授权管理中撤回；随后仍会由
+     * App 或浏览器展示系统权限框。
      *
      * 不接受任何参数，传参会本地抛错。被拒 / 采集失败时的 `error.name` 同
      * `requestCamera`。使用结束后必须调用 `toy.stopMedia(stream)` 释放设备。
@@ -1346,6 +1420,45 @@ declare namespace ToySDK {
      * 摄像头与麦克风各自的流需要分别调用释放。
      */
     stopMedia(stream: MediaStream): Promise<void>
+  }
+
+  /** 大模型统一错误码（与服务端同步）。 */
+  type LlmErrorCode =
+    | 'no_credential' // 作者未为本 Toy 开放 AI 接口
+    | 'not_login' // 未登录
+    | 'invalid_key' // 作者的 API Key 无效、过期或已被厂商删除
+    | 'insufficient_quota' // 作者的 API 账户余额不足或欠费
+    | 'model_unavailable' // 所选模型下线或不可用
+    | 'vendor_rate_limited' // 模型厂商限流
+    | 'rate_limited' // 超过每位玩家每分钟次数或平台频率限制
+    | 'up_quota_exceeded' // 本 Toy 今天的总次数已用完
+    | 'content_rejected' // 输入未通过内容审核
+    | 'vendor_error' // 模型服务暂时不可用
+    | 'bad_request' // 参数不合法
+
+  interface LlmMessage {
+    role: 'system' | 'user' | 'assistant'
+    content: string
+  }
+
+  interface LlmChatReq {
+    messages: LlmMessage[]
+    maxTokens?: number
+    temperature?: number
+  }
+
+  interface LlmChatResp {
+    content: string
+    /** stop / length / content_filter */
+    finishReason: string
+    usage: { inputTokens: number; outputTokens: number }
+  }
+
+  /** llmChat 失败时抛出的错误，继承 ToyError。 */
+  interface LlmError extends Error {
+    name: 'LlmError'
+    type: string
+    llmCode: LlmErrorCode
   }
 }
 

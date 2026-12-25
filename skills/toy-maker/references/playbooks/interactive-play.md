@@ -17,7 +17,8 @@
 ## 推荐 SDK
 `sharePicture`（作品图直接分享）、`onPlayerChange` / `setPlayerState`（配合绑定视频做跟播互动，见 recipes §18）、`getAnnualReport`（年底做「粉丝 × UP 年度回忆」，见 recipes §17，2027-03-31 下线）、
 `saveImageToAlbum` / `getQrCode` / `share`、`setCloudStorage`（作品存档 ≤1024 字节/key，复杂作品要压缩编码）、
-`getAuthorRelation` / `getVideoUserActions`（解锁部件）、`requestMicrophone`（声音玩具，用完 `stopMedia`）。
+`getAuthorRelation` / `getVideoUserActions`（解锁部件）、`requestMicrophone`（声音玩具，用完 `stopMedia`）、
+`llmChat`（AI 角色对话 / 随机剧情，见 recipes §22；要有非 AI 的兜底内容，输出靠 `system` 约束）。
 
 ## 坑
 - **自由绘制、上传图片、拍照公开都是 UGC 红线**：作品只在本地展示/保存；包含用户输入内容（含自由绘制）的 Toy 发布时开 `--watermark`。
